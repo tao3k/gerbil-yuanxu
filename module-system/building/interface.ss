@@ -551,7 +551,9 @@
         (let ((mroot (window-mount-root-path mount)))
           (when mroot (file-info mroot #t))))
       (make-object
-        supers: (list (fallback-to (lambda () (.ref (module-namespace) mount))
+        supers: (list (fallback-to (lambda ()
+                                     (without-observation
+                                       (lambda () (.ref (module-namespace) mount))))
                                    reserved: '(__std-make-spec)))
         protocol: window-build-protocol
         slots:

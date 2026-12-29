@@ -1074,7 +1074,10 @@
       (def metadata (and source (yuanxu-module-source-ref-metadata source)))
       (def root (and metadata (or (assq 'module-root metadata)
                                   (assq 'module-tree-root metadata))))
-      (def publication (delay (linked-publication-value (publication-for id))))
+      (def publication
+        (delay
+          (without-observation
+            (lambda () (linked-publication-value (publication-for id))))))
       (def build?
         (if compiled?
           (and (.slot? descriptor 'build-spec?) (.ref descriptor 'build-spec?))
@@ -1102,7 +1105,8 @@
             scope)
           reserved: reserved))
       (if (not (or build? test?))
-        (.ref (or (hash-get cache id) (resolve id)) 'scope)
+        (without-observation
+          (lambda () (.ref (or (hash-get cache id) (resolve id)) 'scope)))
         (.mix
           slots:
           (append

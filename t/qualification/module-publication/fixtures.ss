@@ -38,6 +38,8 @@
                (def FixtureScope (.o retained: 'upstream))
                (export FixtureScope))
     config: '((def Greeting "hello") (export Greeting))
+    build: '((import (only-in :clan/poo/object .def .o))
+             (.def Build defbuild-script: (.o spec: '())))
     interface: '((.def Fixture identity: 'custom/example
                    core: (.o scope-contract: FixtureContract
                              exports: (.o (:: @ FixtureScope) greeting: Greeting))
@@ -63,7 +65,7 @@
                  (lambda (port)
                    (for-each (lambda (form) (write form port) (newline port))
                      (.ref sources role))))))
-           '(types objects config interface))))
+           '(types objects config build interface))))
      (lambda ()
        (let* ((view (yuanxu-load-modules (path-expand "modules" root)))
               (source ((.get view context locate) 'custom/example)))

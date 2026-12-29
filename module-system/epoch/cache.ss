@@ -36,7 +36,7 @@ prelude: :gerbil/core
         epoch-load-ssi-macro-cache
         epoch-store-ssi-macro-cache!)
 
-(def +epoch-schema-version+ 'yuanxu-epoch-v2.1)
+(def +epoch-schema-version+ 'yuanxu-epoch-v2.3)
 ;; Gambit's file-info-last-modification-time has 1-second Unix epoch granularity.
 ;; Mirror Git's "racy-git" invariant: trust stat-only equality strictly when
 ;; both mtime and ctime are at least 2.0 seconds older than current wall time.

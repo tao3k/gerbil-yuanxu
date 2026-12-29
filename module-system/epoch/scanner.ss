@@ -59,6 +59,9 @@ prelude: :gerbil/core
     def define defvalues define-values defstruct defclass defmethod definterface defgeneric
     defalias define-record-type deftype define-type definline defconst defcall-actor defproto
     .def .defgeneric .defmethod .define-method-combination .defmethod-bundle
+    .call .@ .ref .get force-object without-observation element? validate
+    define-effect deflanguage defgrammar-syntax defsyntax-corpus
+    deflanguage-parser-loader defregion-plan
     interface implement @implement
     let let* letrec let-values let*-values when unless if cond case set!
     for-each do parameterize with-catch using provide void values error displayln))

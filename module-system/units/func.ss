@@ -105,37 +105,45 @@
      ((null? rest)
       (and def-form
            (match def-form
-             (['.def (? symbol? name) . slots]
-              (and (or (not exported) (eq? exported name))
-                   (let parse-slots ((s slots) (id #f) (tags '()) (core-ok? #f) (feats #f) (feats-seen? #f))
-                     (cond
-                      ((null? s)
-                       (and id core-ok?
-                            (.o (identity := id)
-                                (tags := tags)
-                                (declared-features := (if feats-seen? feats '()))
-                                (export-name := name))))
-                      ((or (null? (cdr s)) (not (keyword? (car s)))) #f)
-                      (else
-                       (let ((kw (car s)) (val (cadr s)) (more (cddr s)))
-                         (case kw
-                           ((identity:)
-                            (let ((sym (quoted-symbol-val val)))
-                              (and sym (not id) (parse-slots more sym tags core-ok? feats feats-seen?))))
-                           ((tags:)
-                            (let ((ts (quoted-symbol-list-val val)))
-                              (and ts (parse-slots more id ts core-ok? feats feats-seen?))))
-                           ((core:)
-                            (and (declarative-core-expr? val)
-                                 (parse-slots more id tags #t feats feats-seen?)))
-                           ((features:)
-                            (let ((fs (declarative-features-expr val)))
-                              (and fs (parse-slots more id tags core-ok? fs #t))))
-                           ;; Optional descriptive metadata with zero build-spec effect.
-                           ((description: doc: summary: version: author: license: category: stability:)
-                            (parse-slots more id tags core-ok? feats feats-seen?))
-                           ;; Any unrecognized slot (e.g. projections:, program-entry:, build:) -> fallback!
-                           (else #f))))))))
+             (['.def head . slots]
+              (let ((name (cond
+                           ((symbol? head) head)
+                           ((and (pair? head) (symbol? (car head))
+                                 (pair? (cdr head)) (symbol? (cadr head))
+                                 (null? (cddr head)))
+                            (car head))
+                           (else #f))))
+                (and name
+                     (or (not exported) (eq? exported name))
+                     (let parse-slots ((s slots) (id #f) (tags '()) (core-ok? #f) (feats #f) (feats-seen? #f))
+                       (cond
+                        ((null? s)
+                         (and id core-ok?
+                              (.o (identity := id)
+                                  (tags := tags)
+                                  (declared-features := (if feats-seen? feats '()))
+                                  (export-name := name))))
+                        ((or (null? (cdr s)) (not (keyword? (car s)))) #f)
+                        (else
+                         (let ((kw (car s)) (val (cadr s)) (more (cddr s)))
+                           (case kw
+                             ((identity:)
+                              (let ((sym (quoted-symbol-val val)))
+                                (and sym (not id) (parse-slots more sym tags core-ok? feats feats-seen?))))
+                             ((tags:)
+                              (let ((ts (quoted-symbol-list-val val)))
+                                (and ts (parse-slots more id ts core-ok? feats feats-seen?))))
+                             ((core:)
+                              (and (declarative-core-expr? val)
+                                   (parse-slots more id tags #t feats feats-seen?)))
+                             ((features:)
+                              (let ((fs (declarative-features-expr val)))
+                                (and fs (parse-slots more id tags core-ok? fs #t))))
+                             ;; Any non-build-affecting runtime POO slot (e.g. lookup helpers, metadata);
+                             ;; forbid build/program projection slots so they fall back to full reader!
+                             (else
+                              (and (not (memq kw +forbidden-declarative-core-slots+))
+                                   (parse-slots more id tags core-ok? feats feats-seen?)))))))))))
              (else #f))))
      ((and (keyword? (car rest)) (pair? (cdr rest))
            (memq (car rest) '(prelude: package: namespace:)))
@@ -146,10 +154,20 @@
      (else
       (match (car rest)
         (['import . _] (loop (cdr rest) exported def-form))
-        (['export (? symbol? sym)]
-         (if exported #f (loop (cdr rest) sym def-form)))
-        (['.def (? symbol? _) . _]
-         (if def-form #f (loop (cdr rest) exported (car rest))))
+        (['export . specs]
+         (let ((syms (filter symbol? specs))
+               (imp-specs (filter (lambda (x) (and (pair? x) (eq? (car x) 'import:))) specs)))
+           (if (and (not exported)
+                    (= (length syms) 1)
+                    (= (+ (length syms) (length imp-specs)) (length specs)))
+             (loop (cdr rest) (car syms) def-form)
+             #f)))
+        (['.def head . _]
+         (let ((ok? (or (symbol? head)
+                        (and (pair? head) (symbol? (car head))
+                             (pair? (cdr head)) (symbol? (cadr head))
+                             (null? (cddr head))))))
+           (if (or def-form (not ok?)) #f (loop (cdr rest) exported (car rest)))))
         ;; Any other top-level form (macro, def, cond-expand, .def with @ super) -> fallback!
         (else #f))))))
 
@@ -178,10 +196,9 @@
                            ((implied-modules:)
                             (let ((ms (quoted-symbol-list-val val)))
                               (and ms (parse-slots more reqs ms))))
-                           ((refine: contract: description: doc: tags: conflicts: provides:)
-                            (parse-slots more reqs implied))
-                           ;; projections: or any unknown slot -> fallback to full reader!
-                           (else #f)))))))
+                           (else
+                            (and (not (memq kw +forbidden-declarative-core-slots+))
+                                 (parse-slots more reqs implied)))))))))
                   (else #f))))
           ((and (keyword? (car rest)) (pair? (cdr rest))
                 (memq (car rest) '(prelude: package: namespace:)))
@@ -189,7 +206,8 @@
           (else
            (match (car rest)
              (['import . _] (loop (cdr rest) def-form))
-             (['export 'Feature] (loop (cdr rest) def-form))
+             (['export . specs]
+              (if (memq 'Feature specs) (loop (cdr rest) def-form) #f))
              (['.def 'Feature . _]
               (if def-form #f (loop (cdr rest) (car rest))))
              (else #f)))))))

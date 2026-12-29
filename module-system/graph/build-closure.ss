@@ -262,14 +262,13 @@
     ;; Parse yuanxu! intent.
     (def intent (module-init-intent (list declaration) init-norm))
     (def windows (if (.slot? intent 'windows) (.ref intent 'windows) #f))
-    ;; Bail on imported cross-package `ModuleSource` windows (non-string root).
-    (when windows
-      (for-each (lambda (w) (unless (string? (.ref w 'root)) (bail #f))) windows))
     (when (and (not windows) (not (string? (.ref intent 'root)))) (bail #f))
     ;; Bail on full-package builds that declare test-layout enforcement (keeps
     ;; `test-layout-admitter` authority intact).
     (when (not command)
       (let ((ws (or windows (list intent))))
+        (when (ormap (lambda (w) (not (string? (.ref w 'root)))) ws)
+          (bail #f))
         (when (ormap (lambda (w) (and (.slot? w 'test-layout-declared?)
                                       (.ref w 'test-layout-declared?)))
                      ws)
@@ -309,7 +308,24 @@
                      ms))
                  (delete-duplicates/hash raw-mounts))))
         '()))
-    ;; Index decisions across all windows (pure metadata, zero filesystem I/O).
+    ;; Bail only if an active/selected window uses an external non-string
+    ;; `(from: ...)` ModuleSource root; unselected external windows stay cold.
+    (when windows
+      (let ((active-windows
+             (cond
+              ((not command) windows)
+              (exclude? (filter (lambda (w) (not (memq w matched-windows))) windows))
+              (else matched-windows))))
+        (for-each (lambda (w) (unless (string? (.ref w 'root)) (bail #f))) active-windows))
+      (for-each
+        (lambda (id)
+          (when (symbol? id)
+            (let ((parts (source-parts id)))
+              (when (pair? (cdr parts))
+                (let ((w (named-window (string->symbol (car parts)))))
+                  (when (and w (not (string? (.ref w 'root)))) (bail #f)))))))
+        raw-modules))
+    ;; Index decisions across all local windows (pure metadata, zero filesystem I/O).
     (def all-decisions (.ref intent 'decisions))
     (def decision-by-key (make-hash-table-eq))
     (def denied-by-key (make-hash-table-eq))
@@ -320,27 +336,28 @@
     (def key-by-dir (make-hash-table))
     (for-each
       (lambda (row)
-        (let* ((w (and windows (named-window (.ref row 'window))))
-               (local-id (.ref row 'identity))
-               (key (window-key w local-id))
-               (declared-src (.ref row 'source-root))
-               (wroot (window-root-path (or w intent)))
-               (mdir (path-strip-trailing-directory-separator
-                       (path-normalize
-                         (if declared-src
-                           (path-expand declared-src root)
-                           (foldl (lambda (p d) (path-expand p d)) wroot (source-parts local-id)))))))
-          (hash-put! decision-by-key key row)
-          (hash-put! window-by-key key (or w intent))
-          (hash-put! dir-by-key key mdir)
-          (hash-put! key-by-dir mdir key)
-          (if (.ref row 'disabled?)
-            (hash-put! denied-by-key key #t)
-            (begin
-              (hash-put! selected-by-key key #t)
-              (when w
-                (hash-put! window-explicit-order w
-                  (cons key (hash-ref window-explicit-order w '()))))))))
+        (let ((w (and windows (named-window (.ref row 'window)))))
+          (when (string? (.ref (or w intent) 'root))
+            (let* ((local-id (.ref row 'identity))
+                   (key (window-key w local-id))
+                   (declared-src (.ref row 'source-root))
+                   (wroot (window-root-path (or w intent)))
+                   (mdir (path-strip-trailing-directory-separator
+                           (path-normalize
+                             (if declared-src
+                               (path-expand declared-src root)
+                               (foldl (lambda (p d) (path-expand p d)) wroot (source-parts local-id)))))))
+              (hash-put! decision-by-key key row)
+              (hash-put! window-by-key key (or w intent))
+              (hash-put! dir-by-key key mdir)
+              (hash-put! key-by-dir mdir key)
+              (if (.ref row 'disabled?)
+                (hash-put! denied-by-key key #t)
+                (begin
+                  (hash-put! selected-by-key key #t)
+                  (when w
+                    (hash-put! window-explicit-order w
+                      (cons key (hash-ref window-explicit-order w '()))))))))))
       all-decisions)
     (def auto-cache (make-hash-table-eq))
     (def (auto-owners-for w)
@@ -569,6 +586,19 @@
                 (when (pair? next) (lp (reverse next)))))))
         (reverse owners)))
     (def ordered-owners (module-closure root-keys identity imported-owners-of))
+    (def ordered-owners-box (box ordered-owners))
+    (def (ensure-selected-owner! k)
+      (cond
+       ((memq k (unbox ordered-owners-box)) #t)
+       ((and (hash-key? selected-by-key k) (not (hash-key? denied-by-key k)))
+        (let ((extra (module-closure (list k) identity imported-owners-of)))
+          (for-each
+            (lambda (ek)
+              (unless (memq ek (unbox ordered-owners-box))
+                (set-box! ordered-owners-box (append (unbox ordered-owners-box) (list ek)))))
+            extra)
+          #t))
+       (else #f)))
     ;; Inspect selected features for root modules via POO MOP `(unit-inspect feature-unit 'build-spec epoch)`.
     (def inspected-features-box (box '()))
     (def seen-features (make-hash-table-eq))
@@ -582,7 +612,12 @@
             (let ((fu (unit-inspect (make-feature-unit owner-key feat-name fiface) 'build-spec epoch)))
               (unless fu (bail #f))
               (for-each
-                (lambda (imp) (unless (memq imp ordered-owners) (bail #f)))
+                (lambda (imp)
+                  (let* ((w (hash-get window-by-key owner-key))
+                         (imp-key (if (and windows w (not (memq imp (unbox ordered-owners-box))))
+                                    (window-key w imp)
+                                    imp)))
+                    (unless (ensure-selected-owner! imp-key) (bail #f))))
                 (.ref fu 'implied-modules))
               (hash-put! seen-features fid fu)
               (for-each
@@ -597,7 +632,7 @@
                               owner-key
                               (let ((w (hash-get window-by-key owner-key)))
                                 (window-key w (string->symbol req-owner-str))))))
-                      (unless (memq req-owner ordered-owners) (bail #f))
+                      (unless (ensure-selected-owner! req-owner) (bail #f))
                       (inspect-feature! req-owner req-feat))))
                 (.ref fu 'requires))
               (set-box! inspected-features-box (cons fu (unbox inspected-features-box))))))))
@@ -654,22 +689,30 @@
     (for-each (lambda (k) (hash-put! root-set k #t)) root-keys)
     (module-source-measure-operation 'v2-inspect-units
       (lambda ()
-        (for-each
-          (lambda (owner-key)
-            (let ((row (hash-get decision-by-key owner-key)))
-              (when row
-                (let* ((sel (.ref row 'selection))
-                       (flags (cond
-                               ((.slot? sel 'selection-flags) (.ref sel 'selection-flags))
-                               ((.slot? sel 'flags) (.ref sel 'flags))
-                               (else '()))))
-                  (for-each
-                    (lambda (flag)
-                      (let ((fs (symbol->string flag)))
-                        (when (and (fx> (string-length fs) 1) (char=? (string-ref fs 0) #\+))
-                          (inspect-feature! owner-key (string->symbol (substring fs 1 (string-length fs)))))))
-                    flags)))))
-          ordered-owners)
+        (let ((inspected-owner-feats (make-hash-table-eq)))
+          (let feat-loop ()
+            (let ((todo (filter (lambda (k) (and (hash-key? root-set k)
+                                                 (not (hash-key? inspected-owner-feats k))))
+                                (unbox ordered-owners-box))))
+              (when (pair? todo)
+                (for-each
+                  (lambda (owner-key)
+                    (hash-put! inspected-owner-feats owner-key #t)
+                    (let ((row (hash-get decision-by-key owner-key)))
+                      (when row
+                        (let* ((sel (.ref row 'selection))
+                               (flags (cond
+                                       ((.slot? sel 'selection-flags) (.ref sel 'selection-flags))
+                                       ((.slot? sel 'flags) (.ref sel 'flags))
+                                       (else '()))))
+                          (for-each
+                            (lambda (flag)
+                              (let ((fs (symbol->string flag)))
+                                (when (and (fx> (string-length fs) 1) (char=? (string-ref fs 0) #\+))
+                                  (inspect-feature! owner-key (string->symbol (substring fs 1 (string-length fs)))))))
+                            flags)))))
+                  todo)
+                (feat-loop)))))
         (for-each
           (lambda (owner-key)
             (let* ((mu (inspect-module! owner-key))
@@ -677,7 +720,8 @@
                    (mroot (.ref proj 'module-root))
                    (roles (.ref proj 'role-sources))
                    (all-btargets (.ref proj 'build-targets))
-                   (btargets (if (hash-key? root-set owner-key)
+                   (is-root? (hash-key? root-set owner-key))
+                   (btargets (if is-root?
                                all-btargets
                                (filter pair? all-btargets))))
               (for-each (lambda (rp) (set-box! root-role-box (cons rp (unbox root-role-box)))) roles)
@@ -702,9 +746,10 @@
                           (error "programs share one binary output" bin (hash-ref executable-bins bin) p))
                         (hash-put! executable-bins bin p)))
                     (hash-put! make-targets p resolved)
-                    (set-box! library-demand-box (cons p (unbox library-demand-box)))))
+                    (when is-root?
+                      (set-box! library-demand-box (cons p (unbox library-demand-box))))))
                 btargets)))
-          ordered-owners)
+          (unbox ordered-owners-box))
         (for-each
           (lambda (fu)
             (let ((proj (unit-project fu 'std-make-spec epoch)))

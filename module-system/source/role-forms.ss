@@ -95,12 +95,49 @@ prelude: :gerbil/core
                      "features"))
     #t #f))
 
+(def (%normalize-sibling-file file)
+  (and (string? file)
+       (if (string-prefix? "./" file)
+         (substring file 2 (string-length file))
+         file)))
+
+(def (%imported-sibling-file? file forms) => :boolean
+  (let ((norm (%normalize-sibling-file file)))
+    (if (and (string? norm)
+             (string=? (path-extension norm) ".ss")
+             (andmap (lambda (part) (not (member part '("" "." ".."))))
+                     (string-split norm #\/))
+             (not (string=? norm "interface.ss"))
+             (ormap (lambda (input)
+                      (and (list? input) (pair? input) (eq? (car input) 'import)
+                           (ormap (lambda (spec)
+                                    (let ((sn (%normalize-sibling-file spec)))
+                                      (and sn (string=? sn norm))))
+                                  (cdr input))))
+                    forms))
+      #t #f)))
+
+(def (%valid-export-import-spec? spec forms) => :boolean
+  (if (and (list? spec) (pair? spec) (eq? (car spec) 'import:)
+           (pair? (cdr spec))
+           (andmap (cut %imported-sibling-file? <> forms) (cdr spec)))
+    #t #f))
+
 (def (module-feature-interface? path forms) => :boolean
+  (def (valid-feature-export? form) => :boolean
+    (if (and (pair? form) (eq? (car form) 'export) (pair? (cdr form))
+             (memq 'Feature (cdr form))
+             (andmap
+               (lambda (spec)
+                 (or (eq? spec 'Feature)
+                     (%valid-export-import-spec? spec forms)))
+               (cdr form)))
+      #t #f))
   (if (and (list? forms)
            (andmap (lambda (form)
                      (and (pair? form) (list? form)
                           (or (eq? (car form) 'import)
-                              (equal? form '(export Feature))
+                              (valid-feature-export? form)
                               (module-feature-declaration? path form))))
                    forms)
            (= 1 (length (filter (cut module-feature-declaration? path <>) forms))))
@@ -109,16 +146,6 @@ prelude: :gerbil/core
 ;; A Gerbil facade re-exports directly imported files within its directory.
 ;; A Yuanxu Interface declares its publication with exactly one .def.
 (def (module-interface-form? form (forms : :list)) => :boolean
-  (def (imported-file? file) => :boolean
-    (if (and (string? file) (string=? (path-extension file) ".ss")
-             (andmap (lambda (part) (not (member part '("" "." ".."))))
-                     (string-split file #\/))
-             (not (string=? file "interface.ss"))
-             (ormap (lambda (input)
-                      (and (list? input) (pair? input) (eq? (car input) 'import)
-                           (member file (cdr input))))
-                    forms))
-      #t #f))
   (def (publication-binding? name) => :boolean
     (if (and (symbol? name)
              (ormap (lambda (source)
@@ -135,8 +162,7 @@ prelude: :gerbil/core
                    (andmap
                      (lambda (spec)
                        (or (publication-binding? spec)
-                           (and (list? spec) (pair? spec) (eq? (car spec) 'import:)
-                                (pair? (cdr spec)) (andmap imported-file? (cdr spec)))))
+                           (%valid-export-import-spec? spec forms)))
                      (cdr form))))
              (else #f)))
     #t #f))
