@@ -14,17 +14,35 @@
         (only-in :tao3k/yuanxu/module-system/source/admission
           module-source-read module-source-admit-current! call-with-module-source-read-cache
           current-module-source-observer module-source-object-policy)
-        (only-in :tao3k/yuanxu/modules/json-schema/json-schema-source yuanxu-json-schema-read-port)
-        (only-in :tao3k/yuanxu/modules/json-schema/json-schema-normalize yuanxu-json-schema-normalize)
-        (only-in :tao3k/yuanxu/modules/json-schema/json-schema-ir
-                 yuanxu-json-schema-normalization->alist yuanxu-json-schema-normalization-schema)
-        (only-in :tao3k/yuanxu/modules/json-schema/json-schema-receipt
-          yuanxu-json-schema-contract-artifact?
-          yuanxu-json-schema-contract-artifact-valid?
-          yuanxu-json-schema-contract-artifact-source-ref
-          yuanxu-json-schema-contract-artifact-diagnostics
-          yuanxu-json-schema-contract-artifact-normalization))
+        (only-in :tao3k/yuanxu/module-system/source/module-binding module-binding-value)
+        (only-in :clan/poo/object/slot-observation without-observation))
 (export AdmissionPublication. module-admission-publication selected-export-publication)
+
+;; Resolve selectable `modules/json-schema` helpers on demand so Core
+;; (`core-spec.ss`) never holds a static compile-time edge into `modules/`.
+(def +json-schema-ops+
+  (delay
+    (without-observation
+      (lambda ()
+        (vector
+          (module-binding-value ':tao3k/yuanxu/modules/json-schema/json-schema-source 'yuanxu-json-schema-read-port)
+          (module-binding-value ':tao3k/yuanxu/modules/json-schema/json-schema-normalize 'yuanxu-json-schema-normalize)
+          (module-binding-value ':tao3k/yuanxu/modules/json-schema/json-schema-ir 'yuanxu-json-schema-normalization->alist)
+          (module-binding-value ':tao3k/yuanxu/modules/json-schema/json-schema-ir 'yuanxu-json-schema-normalization-schema)
+          (module-binding-value ':tao3k/yuanxu/modules/json-schema/json-schema-receipt 'yuanxu-json-schema-contract-artifact?)
+          (module-binding-value ':tao3k/yuanxu/modules/json-schema/json-schema-receipt 'yuanxu-json-schema-contract-artifact-valid?)
+          (module-binding-value ':tao3k/yuanxu/modules/json-schema/json-schema-receipt 'yuanxu-json-schema-contract-artifact-source-ref)
+          (module-binding-value ':tao3k/yuanxu/modules/json-schema/json-schema-receipt 'yuanxu-json-schema-contract-artifact-diagnostics)
+          (module-binding-value ':tao3k/yuanxu/modules/json-schema/json-schema-receipt 'yuanxu-json-schema-contract-artifact-normalization))))))
+(def (yuanxu-json-schema-read-port port) ((vector-ref (force +json-schema-ops+) 0) port))
+(def (yuanxu-json-schema-normalize schema) ((vector-ref (force +json-schema-ops+) 1) schema))
+(def (yuanxu-json-schema-normalization->alist norm) ((vector-ref (force +json-schema-ops+) 2) norm))
+(def (yuanxu-json-schema-normalization-schema norm) ((vector-ref (force +json-schema-ops+) 3) norm))
+(def (yuanxu-json-schema-contract-artifact? val) ((vector-ref (force +json-schema-ops+) 4) val))
+(def (yuanxu-json-schema-contract-artifact-valid? art) ((vector-ref (force +json-schema-ops+) 5) art))
+(def (yuanxu-json-schema-contract-artifact-source-ref art) ((vector-ref (force +json-schema-ops+) 6) art))
+(def (yuanxu-json-schema-contract-artifact-diagnostics art) ((vector-ref (force +json-schema-ops+) 7) art))
+(def (yuanxu-json-schema-contract-artifact-normalization art) ((vector-ref (force +json-schema-ops+) 8) art))
 
 (def (copy-inputs inputs)
   (using (inputs : :list)

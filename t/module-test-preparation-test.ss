@@ -2,6 +2,7 @@
 ;;; Test metadata and support specification; standard build qualification owns compilation.
 (import "./qualification/module-init/fixture.ss" :std/test :clan/poo/object
         (only-in :gerbil/expander current-expander-context make-top-context eval-syntax)
+        (only-in :gerbil/expander/ast syntax-error?)
         (only-in :gerbil/runtime/loader list-modules)
         (only-in :tao3k/yuanxu/observability/testing-case yuanxu-test-case)
         (only-in :tao3k/yuanxu/observability/testing-fixture yuanxu-test-fixture)

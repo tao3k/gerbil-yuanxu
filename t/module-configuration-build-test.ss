@@ -3,7 +3,7 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 (import :std/test :clan/poo/object
         (only-in :std/io/tempfile call-with-temporary-directory)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :tao3k/yuanxu/observability/testing-case yuanxu-test-case)
         (only-in :tao3k/yuanxu/module-system/interface yuanxu-load-modules)
         (only-in :tao3k/yuanxu/module-system/source/admission module-source-read))
@@ -17,7 +17,7 @@
 (def (rejects? pattern thunk)
   (with-catch
     (lambda (exception)
-      (and (pregexp-match pattern (call-with-output-string (cut display-exception exception <>))) #t))
+      (rx-match? (compile-rx pattern) (call-with-output-string (cut display-exception exception <>))))
     (lambda () (thunk) #f)))
 (def (shell root id configuration consumer?)
   (let (owner (path-expand (string-append "modules/" id) root))

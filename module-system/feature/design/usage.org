@@ -1,0 +1,367 @@
+:PROPERTIES:
+:ID: yuanxu:module-system:feature:usage
+:CUSTOM_ID: usage-guide
+:OWNER_REPO: gebril-yuanxu
+:DOC_KIND: guide
+:CATEGORY: module-system.usage
+:STATUS: active
+:END:
+# SPDX-FileCopyrightText: 2026 tao3k team and Contributors
+#
+# SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
+
+#+TITLE: Practical Usage Guide: Modules, Feature Sub-Modules, Tags & Two-Stage Profiles
+#+STARTUP: overview indent align
+#+PROPERTY: header-args:scheme :exports code :eval no
+
+* End-to-End Walkthrough: A Reasoning Module Under =runtime/=       :plane_a:plane_b:
+:PROPERTIES:
+:CUSTOM_ID: usage-reasoning-walkthrough
+:STATUS: active
+:END:
+
+This walkthrough demonstrates a complete reasoning engine module
+(=runtime/reasoning=) with two toggleable Feature sub-modules (=+temporal= and
+=+native=), showing how Plane A static =prefix-out= facades, Plane B cold
+=interface.ss= manifests, default-closed =extension-points:=, Boolean =tags:=,
+and two-stage =Profiles= work together with zero redundancy.
+
+** Directory Layout (100% Fractal Uniformity)
+:PROPERTIES:
+:CUSTOM_ID: usage-directory-layout
+:END:
+
+Every public module — Core or Feature — uses the exact same pair:
+=<mod>.ss= (Plane A static =prefix-out= facade) and =<mod>/interface.ss=
+(Plane B cold manifest).
+
+#+NAME: usage-tree-reasoning
+#+begin_example
+runtime/
+  reasoning.ss                      # Core Plane A: 6-line prefix-out static facade
+  reasoning/
+    interface.ss                    # Core Plane B: cold manifest + extension-points: + tags:
+    build.ss                        # Core declarative Make targets
+    types.ss                        # Core value types, Records, Contracts
+    core.ss                         # Core reasoning algorithms (private helpers stay unexported)
+    features/
+      temporal.ss                   # Feature Plane A: 4-line prefix-out static facade
+      temporal/                     # Feature module directory (isomorphic to Core)
+        interface.ss                #   Feature Plane B: cold manifest (extends: + exports:)
+        clock.ss                    #   Temporal predicates (exports only public functions)
+      native.ss                     # Feature Plane A: 4-line prefix-out static facade
+      native/
+        interface.ss                #   Feature Plane B: cold manifest
+        build.ss                    #   C/FFI targets compiled ONLY when +native is active
+        ffi.ss                      #   Native FFI bindings
+#+end_example
+
+** Step 1 — Define Core Implementation & 6-Line =prefix-out= Facade (Plane A)
+:PROPERTIES:
+:CUSTOM_ID: usage-step-core-facade
+:PLANE: plane_a
+:END:
+
+Internal files keep short, natural names and export ONLY public bindings
+(private helpers remain unexported locally):
+
+#+NAME: usage-reasoning-core-ss
+#+begin_src scheme
+;;; runtime/reasoning/core.ss
+(import ./types)
+(export eval compile query CoreEngine DefaultStrategy DefaultConfig)
+
+(def (internal-index-scan rows) ...)   ;; private: never exported
+
+(def (eval (prog : Program) (facts : List)) => Result ...)
+(def (compile (src : :t)) => Program ...)
+(def (query (res : Result) (pat : :t)) => List ...)
+#+end_src
+
+The sibling facade =runtime/reasoning.ss= stays 5 lines with **zero manual
+symbol repetition** and full compile-time =defspecializer= preservation:
+
+#+NAME: usage-reasoning-facade-ss
+#+begin_src scheme
+;;; runtime/reasoning.ss
+(import ./reasoning/types
+        ./reasoning/core)
+(export
+  (import: ./reasoning/types)
+  (prefix-out (import: ./reasoning/core) reasoning.))
+#+end_src
+
+** Step 2 — Define Cold Core Manifest & Sealed Boundary (Plane B)
+:PROPERTIES:
+:CUSTOM_ID: usage-step-core-interface
+:PLANE: plane_b
+:POLICY: sealed
+:END:
+
+Every slot in =core.exports= is **SEALED by default** unless explicitly listed
+under =extension-points:=. Note =tags: '(core reasoning)= for cold tag slicing:
+
+#+NAME: usage-reasoning-interface-ss
+#+begin_src scheme
+;;; runtime/reasoning/interface.ss
+(import (only-in :clan/poo/object .def .o)
+        (only-in "./types.ss" ReasoningScope RuleContract StrategyContract ConfigContract)
+        (only-in "./core.ss" CoreEngine DefaultStrategy DefaultConfig))
+
+(export Reasoning)
+
+(.def Reasoning
+  identity: 'reasoning
+  tags: '(core reasoning)
+  core:
+  (.o scope-contract: ReasoningScope
+      ;; Default-closed: ONLY these 3 slots may be extended by Features or Profiles.
+      extension-points:
+      (.o rules:    (.o policy: 'append   contract: RuleContract)
+          strategy: (.o policy: 'override contract: StrategyContract)
+          config:   (.o policy: 'merge    contract: ConfigContract))
+      exports:
+      (.o engine:   CoreEngine        ;; SEALED: any override attempt is refused
+          strategy: DefaultStrategy   ;; OVERRIDABLE: explicitly opted in
+          config:   DefaultConfig
+          rules:    '()))
+  features: '(temporal native))
+#+end_src
+
+** Step 3 — Define Toggleable Feature Sub-Modules (=features/<flag>/=)
+:PROPERTIES:
+:CUSTOM_ID: usage-step-feature-submodule
+:PLANE: plane_b
+:END:
+
+#+NAME: usage-temporal-interface-ss
+#+begin_src scheme
+;;; runtime/reasoning/features/temporal/interface.ss
+(import (only-in :clan/poo/object .def .o)
+        (only-in "../../types.ss" TemporalScopeContract))
+
+(export Module)
+
+(def temporal-rules '(before after during))
+(def temporal-clock (.o precision: 'ms))
+
+(.def Module
+  identity: 'temporal
+  requires: '()
+  implies: '()
+  conflicts: '()
+  ;; Declarative contribution ONLY to Core's open extension-points:
+  extends:
+  (.o rules: temporal-rules)          ;; OK: rules is policy: 'append
+  ;; Writing `engine: ...` here fails with `sealed-slot-override-forbidden`!
+  contract: TemporalScopeContract
+  ;; Mounted cleanly at `reasoning.temporal` without touching Core slots:
+  exports:
+  (.o clock: temporal-clock))
+#+end_src
+
+Its optional Plane A facade =runtime/reasoning/features/temporal.ss= is 3 lines:
+
+#+NAME: usage-temporal-facade-ss
+#+begin_src scheme
+;;; runtime/reasoning/features/temporal.ss
+(import ./temporal/clock)
+(export (prefix-out (import: ./temporal/clock) temporal.))
+#+end_src
+
+** Step 4 — Call Sites: Clean Static Imports + Runtime POO Scope
+:PROPERTIES:
+:CUSTOM_ID: usage-step-callsite
+:END:
+
+#+NAME: usage-callsite-example
+#+begin_src scheme
+(import :my-engine/runtime/reasoning
+        :my-engine/runtime/reasoning/features/temporal
+        :tao3k/yuanxu/module-system/feature)
+
+;; 1) Static calls via native prefix-out (full .ssi/.ssxi & defspecializer optimization)
+(def res (reasoning.eval prog facts))
+(temporal.before? t1 t2)
+
+;; 2) Runtime assembled scope via init.exports
+(def r (.get Runtime reasoning))
+(.get r engine)                       ;; => CoreEngine (guaranteed sealed)
+(.get r rules)                        ;; => Core rules + temporal-rules
+(when (feature.active? r 'temporal)   ;; Pure data query (specialized when r : object)
+  (.get (.get r temporal) clock))     ;; => temporal's own mounted sub-object
+#+end_src
+
+* Recipe 2: Tag Boolean Slicing for On-Demand =std-make-spec= & Tests   :gate:
+:PROPERTIES:
+:CUSTOM_ID: usage-tag-slicing
+:PLANE: both
+:STATUS: active
+:END:
+
+Cold =tags:= on every =interface.ss= drive exact build and test slicing
+without loading implementations or maintaining manual module lists:
+
+#+NAME: usage-tag-build-ss
+#+begin_src scheme
+;;; build.ss — build ONLY modules matching a Boolean tag expression + transitive deps
+(import (only-in :std/build-script defbuild-script)
+        (only-in :clan/poo/object .call)
+        (only-in "./init.ss" my-engine.init.exports))
+
+;; Pure-Scheme reasoning slice (prunes all FFI, Docker, and dev modules):
+(defbuild-script
+  (.call my-engine.init.exports .make-spec
+         tags: '(and reasoning (not heavy-ffi) (not dev))))
+#+end_src
+
+#+NAME: usage-tag-test-spec
+#+begin_src scheme
+;; Run ONLY tests owned by modules matching tag `reasoning` (and active features):
+(.call my-engine.init.exports .test-spec tags: '(reasoning))
+#+end_src
+
+* Recipe 3: Two-Stage Profiles — Multiple Minimal AOT Binaries From One =init.ss= :extensible:
+:PROPERTIES:
+:CUSTOM_ID: usage-two-stage-profiles
+:PLANE: both
+:STATUS: active
+:END:
+
+A Profile cleanly separates **Assembly Stage** (affecting =std-make-spec=,
+active tags, =+flag=/=-flag= toggles, FFI targets, and compiler flags) from
+**Runtime Stage** (zero-recompilation POO configuration overlays):
+
+#+NAME: usage-two-stage-profile-def
+#+begin_src scheme
+;;; profiles/edge-worker.ss
+(import (only-in :clan/poo/object .def .o)
+        (only-in :tao3k/yuanxu/module-system/convergence/types by-tag))
+
+(export EdgeWorker AuditCI)
+
+(.def EdgeWorker
+  ;; Stage 1 — Assembly: directly slices std-make-spec & feature compilation
+  assembly:
+  (.o select-tags:  '(and core reasoning)
+      exclude-tags: '(dev benchmark gui)
+      feature-flags:
+      (list (cons (by-tag 'reasoning) '(+native -trace -explain))
+            (cons (by-tag 'sandbox)   '(-docker)))
+      gxc-options:  '("-O"))
+  ;; Stage 2 — Runtime: zero-recompilation POO overlay on open extension-points
+  runtime:
+  (.o overrides:
+      (list (cons (by-tag 'reasoning)
+                  (.o config: (.o max-depth: 64))))))
+
+(.def AuditCI
+  assembly:
+  (.o select-tags:  '(and core reasoning)
+      exclude-tags: '(heavy-ffi)
+      feature-flags:
+      (list (cons (by-tag 'reasoning) '(+temporal +explain -native))))
+  runtime:
+  (.o overrides:
+      (list (cons (by-tag 'reasoning)
+                  (.o config: (.o max-depth: 16 strict-audit?: #t))))))
+#+end_src
+
+Selecting a Profile in =init.ss= or =build.ss=:
+
+#+NAME: usage-profile-build
+#+begin_src scheme
+;; Minimal Edge AOT binary (zero Docker/Postgres/trace code compiled or linked):
+(.call my-engine.init.exports .make-spec profile: 'EdgeWorker)
+
+;; Pure-Scheme CI Audit build (zero C/FFI compilation, shared modules hit CAS cache):
+(.call my-engine.init.exports .make-spec profile: 'AuditCI)
+#+end_src
+
+Changing ONLY =runtime:= values (e.g. =max-depth: 64= → =128=) produces an
+identical =std-make-spec= and applies via =converge-runtime-overlay= with
+**zero recompilation**.
+
+* Recipe 4: Cross-Package Cold Partial Consumption (=from:= + =:tags= + =:profiles=) :plane_b:
+:PROPERTIES:
+:CUSTOM_ID: usage-cross-package-slicing
+:PLANE: plane_b
+:STATUS: active
+:END:
+
+A downstream consumer importing a large upstream catalog never compiles or
+installs system libraries for unused upstream modules:
+
+#+NAME: usage-cross-package-init
+#+begin_src scheme
+;;; downstream/init.ss
+(import (only-in :tao3k/yuanxu/lang yuanxu!))
+
+(yuanxu!
+  :load-modules (from: :my-engine/init RuntimeSource)
+  mode: auto
+  mount: Engine
+  :tags (and reasoning (not experimental))
+  :profiles (EdgeWorker)
+  ;; Explicit row-level override still works and takes precedence:
+  (reasoning +temporal -native))
+#+end_src
+
+- Only upstream modules matching =(and reasoning (not experimental))= and their
+  transitive dependencies enter the downstream =std-make-spec=.
+- Upstream modules tagged ='cuda= or ='postgres= stay completely cold: neither
+  compiled nor requiring host C headers.
+
+* Recipe 5: Cross-Cutting Governance via =Profile × (by-tag ...)= Bounded by Sealed Core :sealed:gate:
+:PROPERTIES:
+:CUSTOM_ID: usage-cross-cutting-governance
+:PLANE: plane_b
+:POLICY: sealed
+:STATUS: active
+:END:
+
+#+NAME: usage-governance-profile
+#+begin_src scheme
+(.def StrictAuditProfile
+  runtime:
+  (.o extends:
+      (list (cons (by-tag 'reasoning)
+                  (.o rules: (list AuditInvariantRule)))) ;; OK: rules is policy: 'append
+      contracts:
+      (list (cons (by-tag 'reasoning)
+                  StrictBudgetContract))))                ;; OK: monotonic contract tightening
+#+end_src
+
+- If a Profile targets a sealed slot on any matched module (e.g. =engine: FakeEngine=),
+  admission refuses immediately with =sealed-slot-override-forbidden= — even
+  global governance Profiles respect Core's sealed invariants.
+
+* Recipe 6: Multi-Backend Native =interface= + Feature-Owned FFI =build.ss= :plane_a:plane_b:
+:PROPERTIES:
+:CUSTOM_ID: usage-native-interface-backends
+:PLANE: both
+:STATUS: active
+:END:
+
+For subsystems with multiple concrete backends (e.g., =sandbox= with =+nono=,
+=+docker=, =+cube=, or =reasoning= with =+local= vs =+ensemble=):
+
+1. Define the backend protocol as a native Gerbil =interface= in Core's =types.ss=
+   and bridge it into Core's =extension-points:= via =(InterfaceType ...)=:
+   #+begin_src scheme
+   ;; modules/sandbox/types.ss
+   (interface SandboxBackend
+     (run (req : RunRequest)) => RunResult
+     (capabilities) => (List :symbol))
+
+   ;; modules/sandbox/interface.ss
+   extension-points:
+   (.o backends: (.o policy: 'union
+                     contract: (InterfaceType SandboxBackend::interface)))
+   #+end_src
+2. Each Feature implements =SandboxBackend= on a sealed struct and owns its
+   own C/FFI =features/nono/build.ss= — Core's =build.ss= stays completely free
+   of Feature FFI paths.
+3. Callers hold a nominal =(definstance BackendTable (Table :symbol SandboxBackend))=
+   and write =(backend.run req)= with zero-cast dotted dispatch and zero
+   =object<-alist= boilerplate. See [[file:gerbil-integration.org::#gerbil-integration][gerbil-integration.org]].

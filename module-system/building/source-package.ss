@@ -7,6 +7,7 @@ prelude: :gerbil/core
                  core-bound-module-prelude? syntax-local-e module-context?
                  module-source-path prelude-context-path core-read-module/sexp
                  core-library-package-plist)
+        (only-in :gerbil/expander/ast syntax-error?)
         (only-in :std/list/list delete-duplicates/hash filter-map find)
         (only-in :clan/poo/io module-action))
 (export package-library-prefix package-prelude-identity register-module-build-source! module-build-source-path module-build-library-source-path module-build-import-identity module-build-resolve-library

@@ -221,16 +221,19 @@ prelude: :gerbil/core
             (else #f)))))
 
 (def (read-file-bytes-fast (path : :string)) => :u8vector
-  (call-with-io-scratch 65536
-    (lambda (buf)
-      (call-with-input-file path
-        (lambda (port)
-          (let* ((cap (u8vector-length buf))
-                 (n (read-subu8vector buf 0 cap port)))
-            (if (fx< n cap)
-              (subu8vector buf 0 n)
-              (u8vector-concatenate
-                (list (subu8vector buf 0 n) (read-all-as-u8vector port))))))))))
+  (let (res
+        (call-with-io-scratch 65536
+          (lambda (buf)
+            (call-with-input-file path
+              (lambda (port)
+                (let* ((cap (u8vector-length buf))
+                       (n (read-subu8vector buf 0 cap port)))
+                  (if (fx< n cap)
+                    (subu8vector buf 0 n)
+                    (u8vector-concatenate
+                      (list (subu8vector buf 0 n) (read-all-as-u8vector port))))))))))
+    (using (res : :u8vector)
+      res)))
 
 (def (verify-file-bytes-exact (path : :string) (expected-bytes : :u8vector))
   (let* ((expected-len (u8vector-length expected-bytes))

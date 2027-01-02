@@ -19,14 +19,14 @@
                  module-build-role-kind)
         ;; Compiler bindings emitted by this preparer are real bootstrap inputs.
         (only-in :tao3k/yuanxu/module-system/bootstrap/body-inclusion include-module-body)
-        (only-in :tao3k/yuanxu/module-system/source/config-prelude)
-        (only-in :tao3k/yuanxu/module-system/source/module-prelude)
+        (rename-in (only-in :tao3k/yuanxu/module-system/source/config-prelude void) (void %config-prelude-dep))
+        (rename-in (only-in :tao3k/yuanxu/module-system/source/module-prelude void) (void %module-prelude-dep))
         (only-in :tao3k/yuanxu/module-system/source/role-preludes
                  yuanxu-active-role-preludes yuanxu-role-prelude-for-role yuanxu-role-prelude-for-file)
         (only-in :std/list/list find)
         (only-in :std/io/tempfile call-with-temporary-directory make-temporary-file-name)
         (only-in :gerbil/runtime/gambit current-readtable)
-        (only-in :gerbil/runtime/syntax __*readtable*)
+        (only-in :gerbil/runtime/readtable __*readtable*)
         (only-in :gerbil/expander current-expander-module-import expander-context-id syntax-e
                  core-read-module/sexp core-read-module-package core-library-package-plist __module-pkg-cache syntax->datum
                  core-resolve-library-module-path

@@ -9,7 +9,8 @@
         (only-in :std/error Error? Error-message)
         (only-in :std/test test-suite check-equal? check-exception)
         (only-in :gerbil/runtime/loader load-path set-load-path!)
-        (only-in :gerbil/runtime/syntax syntax-error? SyntaxError-irritants
+        (only-in :gerbil/runtime/table raw-table-ref)
+        (only-in :gerbil/expander/ast syntax-error? SyntaxError-irritants
                  source-location-path? source-location-path)
         (only-in :clan/poo/object .def .o .get .ref .put! .slot? .call object?
                  replay-slot-reads! object-read-issued?)
@@ -309,8 +310,8 @@
                 (lambda (context _seen)
                   (check-equal? (eq? (core-context-prelude context) prelude) #t)
                   ;; An authored .def is local; weak prelude bindings stay shared.
-                  (check-equal? (hash-key? (expander-context-table context) '.o) #f)
-                  (check-equal? (hash-key? (expander-context-table context) '.def) explicit?))
+                  (check-equal? (and (raw-table-ref (expander-context-table context) '.o #f) #t) #f)
+                  (check-equal? (and (raw-table-ref (expander-context-table context) '.def #f) #t) explicit?))
                 interfaces))))
         '(#f #t)))
 

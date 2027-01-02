@@ -3,7 +3,7 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 (import :std/test
         (only-in :std/io/tempfile call-with-temporary-directory)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :gerbil/expander current-expander-context make-top-context)
         (only-in :gerbil/runtime/loader load-path set-load-path!)
         (only-in :clan/poo/object .get .call)
@@ -103,7 +103,7 @@
 
 (def (rejects? message)
   (lambda (error)
-    (pregexp-match message (call-with-output-string (cut display-exception error <>)))))
+    (rx-match? (compile-rx message) (call-with-output-string (cut display-exception error <>)))))
 
 (def module-build-command-test
   (test-suite "Explicit Module and mount compiler command"
@@ -196,7 +196,7 @@
                   (def directory (path-directory (entry name)))
                   (filter-map
                     (lambda (file)
-                      (and (pregexp-match "^entry(~[0-9]+)?[.]o[0-9]+$" file)
+                      (and (rx-match? (compile-rx "^entry(~[0-9]+)?[.]o[0-9]+$") file)
                            (path-expand file directory)))
                     (directory-files directory)))
                 (def (bytes path) (call-with-input-file path read-all-as-u8vector))

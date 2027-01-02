@@ -1,9 +1,11 @@
 ;;; SPDX-FileCopyrightText: 2026 tao3k team and Contributors
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 
-;;; Embedded programs use __compile-top; gxi normally adds an outer source pair.
+;;; Embedded programs use bootstrap-compile; gxi uses interpreter-compile.
 (import :std/test
-        (only-in :gerbil/runtime __compile-top __compile-top-source __scheme-source)
+        (only-in :gerbil/expander/bootstrap bootstrap-compile)
+        (only-in :gerbil/interpreter interpreter-compile)
+        (only-in :gerbil/runtime/loader __scheme-source)
         (only-in :gerbil/expander current-expander-compile current-expander-eval)
         (only-in :clan/poo/object .get .call)
         (only-in :tao3k/yuanxu/module-system/source/reader module-publication-reader)
@@ -19,7 +21,7 @@
             "(.def Fixture identity: 'custom/example
                core: (.o scope-contract: FixtureContract exports: (.o value: 42))
                features: (.o))")
-          (parameterize ((current-expander-compile __compile-top)
+          (parameterize ((current-expander-compile bootstrap-compile)
                          (current-expander-eval ##eval)
                          (__scheme-source 'embedded-test))
             (def reader (module-publication-reader))
@@ -32,7 +34,7 @@
             "(.def Fixture identity: 'custom/example
                core: (.o scope-contract: FixtureContract exports: (.o value: 42))
                features: (.o))")
-          (parameterize ((current-expander-compile __compile-top-source))
+          (parameterize ((current-expander-compile interpreter-compile))
             (def reader (module-publication-reader))
             (check-equal? (.get (.call reader read source) core exports value) 42)
             ((.get reader admit-current))))))))

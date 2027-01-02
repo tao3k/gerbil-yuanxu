@@ -5,7 +5,7 @@ prelude: :gerbil/core
 (import (only-in :gerbil/expander core-import-module core-module->prelude-context
                  make-top-context current-expander-context core-expand import-module eval-syntax
                  module-context-export module-export-name)
-        (only-in :gerbil/runtime/init gerbil-load-expander!))
+        (only-in :gerbil/expander/init gerbil-load-expander!))
 (export module-binding-action module-binding-value)
 
 (def (call-with-module-binding specifier binding consume)

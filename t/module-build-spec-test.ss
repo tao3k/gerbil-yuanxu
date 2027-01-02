@@ -7,7 +7,7 @@
         (only-in "./qualification/module-testing/fixtures.ss" selection-fixture)
         (only-in :std/io/tempfile call-with-temporary-directory)
         (only-in :std/error Error? Error-message)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :clan/poo/object .get .o .+ .cc .call)
         (only-in :gerbil/expander core-import-module module-context-path)
         (only-in :tao3k/yuanxu/module-system/building/products current-build-source-directory
@@ -36,7 +36,7 @@
 (def (rejects? pattern thunk)
   (with-catch
     (lambda (e)
-      (if (and (Error? e) (pregexp-match pattern (Error-message e))) #t
+      (if (and (Error? e) (rx-match? (compile-rx pattern) (Error-message e))) #t
           (begin (display-exception e) #f)))
       (lambda () (thunk) #f)))
   (def module-build-spec-test

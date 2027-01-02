@@ -17,9 +17,9 @@
                  yuanxu-json-schema-node-metadata
                  yuanxu-json-schema-node-record
                  yuanxu-json-schema-diagnostic-record)
-        (only-in :std/text/pregexp
-                 pregexp
-                 pregexp-match))
+        (only-in :std/text/rx
+                 compile-rx
+                 rx-match?))
 
 (export +yuanxu-json-schema-constraint-keywords+
         yuanxu-json-schema-parse-result-with-constraints
@@ -79,7 +79,7 @@
              (with-catch
               (lambda (_failure) #f)
               (lambda ()
-                (pregexp value)
+                (compile-rx value)
                 #t))))
        (else #f))
     #t #f)))
@@ -282,10 +282,10 @@
         (or (not (yuanxu-contract-json-object? value))
             (<= (length value) bound))))
      ((eq? key 'pattern)
-      (let (compiled-pattern (pregexp bound))
+      (let (compiled-pattern (compile-rx bound))
         (lambda (value)
           (or (not (string? value))
-              (if (pregexp-match compiled-pattern value) #t #f)))))
+              (rx-match? compiled-pattern value)))))
      (else
       (lambda (_value) #t))))))
 

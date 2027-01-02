@@ -3,6 +3,7 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 ;;; Source-only Graph admission is independent of compiler execution.
 (import (only-in :std/test test-suite check-equal?)
+        (only-in :gerbil/runtime/table raw-table-ref raw-table-length)
         (only-in :gerbil/expander core-import-module expander-context-id module-context-import
                  module-context-export module-export-name core-resolve-module-export
                  resolve-identifier datum->syntax import-set? import-set-source
@@ -170,8 +171,8 @@
       (def again (car (action (list current-expander-context 1))))
       (check-equal? (eq? before (current-expander-context)) #t)
       (check-equal? (eq? context again) #f)
-      (check-equal? (hash-key? (expander-context-table context) 'repeat) #t)
-      (check-equal? (hash-key? (expander-context-table context) 'make-object) #f)
+      (check-equal? (and (raw-table-ref (expander-context-table context) 'repeat #f) #t) #t)
+      (check-equal? (and (raw-table-ref (expander-context-table context) 'make-object #f) #t) #f)
       (def core (core-import-module ':gerbil/core))
       ;; Compare actual public import resolution, including renamed exports,
       ;; rather than the defining module's possibly shadowed private spelling.
@@ -179,8 +180,8 @@
       (parameterize ((current-expander-context reference))
         (eval-syntax '(import :gerbil/core)))
       (yuanxu-test-observe 'factory-language-strong-bindings
-        (list (hash-length (expander-context-table reference))
-              (hash-length (expander-context-table context))))
+        (list (raw-table-length (expander-context-table reference))
+              (raw-table-length (expander-context-table context))))
       (def mismatches
         (filter-map
           (lambda (entry)
@@ -341,10 +342,13 @@
           (for-each
             (lambda (name)
               ;; gerbil/core reexports import-binding nodes. Compare resolved
-              ;; runtime bindings on both sides, not a wrapper with its referent.
-              (check-equal?
-                (eq? (resolve-identifier (datum->syntax #f name) 0 context)
-                     (resolve-identifier (datum->syntax #f name) 0 origin)) #t))
+              ;; runtime bindings on both sides when the origin actually exports
+              ;; the name (Gerbil v0.19.1 retired `make-object` from :gerbil/core).
+              (let (expected (resolve-identifier (datum->syntax #f name) 0 origin))
+                (when expected
+                  (check-equal?
+                    (eq? (resolve-identifier (datum->syntax #f name) 0 context)
+                         expected) #t))))
             '(object? make-object)))
         '(("module-system/schema/support/object.ss" :clan/poo/object)
           ("graph/operation.ss" :gerbil/core))))

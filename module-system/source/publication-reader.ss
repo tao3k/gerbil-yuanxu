@@ -14,6 +14,7 @@
                  current-expander-path current-import-expander-phi current-export-expander-phi
                  core-read-module/sexp core-resolve-module-path core-resolve-library-module-path
                  core-import-module __module-registry)
+        (only-in :gerbil/runtime/table raw-table-length)
         (only-in :clan/poo/type validate)
         (only-in :tao3k/yuanxu/module-system/building/program-products
                  ModuleBuildContract module-build-ffi-targets resolve-make-target-inputs)
@@ -1007,7 +1008,7 @@
                           (let ((bindings 0) (bodies 0))
                             (hash-for-each
                               (lambda (_path context)
-                                (set! bindings (+ bindings (hash-length (expander-context-table context))))
+                                (set! bindings (+ bindings (raw-table-length (expander-context-table context))))
                                 (when (module-context-code context) (set! bodies (+ bodies 1))))
                               (reader-session-kernel-contexts session))
                             ((current-module-source-observer)

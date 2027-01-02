@@ -76,6 +76,9 @@ import YuanxuProof.Admission.SelectionReplay
 import YuanxuProof.Admission.CoreBuildHandoff
 import YuanxuProof.Admission.CoreBuildPublication
 import YuanxuProof.FeatureSystem.DomainCase.Resolution
+import YuanxuProof.FeatureSystem.Resolution
+import YuanxuProof.FeatureSystem.Extension
+import YuanxuProof.ModuleSystem.Building.DualPlaneSlicing
 import YuanxuProof.Modules.Funflow.Context
 import YuanxuProof.Modules.Funflow.CausalCut
 import YuanxuProof.ModuleSystem.Selection.Requirements
@@ -87,6 +90,7 @@ import YuanxuProof.Admission.Decision
 import YuanxuProof.Graph.Payload
 import YuanxuProof.Ops.ProcessScript
 import YuanxuProof.ModuleSystem.Authoring.Queries
+import YuanxuProof.ModuleSystem.Authoring.StructuralContracts
 import YuanxuProof.Graph.Operations
 import YuanxuProof.ModuleSystem.Graph.Cache
 import YuanxuProof.Modules.Funflow.ConclusionRevision
@@ -658,7 +662,48 @@ run_cmd do
       `YuanxuProof.ModuleSystem.Workflow.cached_checks_remain_current,
       `YuanxuProof.ModuleSystem.Workflow.Revision.revision_requires_discharge,
       `YuanxuProof.ModuleSystem.Workflow.Revision.stale_cannot_be_certified,
-      `YuanxuProof.ModuleSystem.Schema.Association.Projection.accepted_receipt_discharged] do
+      `YuanxuProof.ModuleSystem.Schema.Association.Projection.accepted_receipt_discharged,
+      `YuanxuProof.FeatureSystem.Resolution.withdrawal_dominates_implies,
+      `YuanxuProof.FeatureSystem.Resolution.active_subset_declared,
+      `YuanxuProof.FeatureSystem.Resolution.ready_contradiction_free,
+      `YuanxuProof.FeatureSystem.Resolution.ready_requires_active_and_ordered,
+      `YuanxuProof.FeatureSystem.Resolution.ready_implied_active_ordered,
+      `YuanxuProof.FeatureSystem.Resolution.ready_conflict_free,
+      `YuanxuProof.FeatureSystem.Resolution.withdrawn_hard_requirement_refused,
+      `YuanxuProof.FeatureSystem.Resolution.naive_implies_without_fence_violates_withdrawal,
+      `YuanxuProof.FeatureSystem.Extension.sealed_slots_preserved,
+      `YuanxuProof.FeatureSystem.Extension.sealed_override_refused,
+      `YuanxuProof.FeatureSystem.Extension.append_preserves_baseline_prefix,
+      `YuanxuProof.FeatureSystem.Extension.union_preserves_baseline,
+      `YuanxuProof.FeatureSystem.Extension.union_collision_refuses,
+      `YuanxuProof.FeatureSystem.Extension.merge_preserves_untouched_keys,
+      `YuanxuProof.FeatureSystem.Extension.concurrent_override_refused,
+      `YuanxuProof.FeatureSystem.Extension.monotonic_contract_preserved,
+      `YuanxuProof.FeatureSystem.Extension.profile_byTag_respects_sealed_core,
+      `YuanxuProof.FeatureSystem.Extension.unconstrained_refine_violates_sealed_core,
+      `YuanxuProof.FeatureSystem.Extension.unguarded_override_fold_depends_on_linearization,
+      `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.cold_manifest_disjoint_from_facade,
+      `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.dual_plane_selection_projects_both,
+      `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.withdrawal_prunes_exclusive_feature_ffi,
+      `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.profile_veto_prunes_build_targets,
+      `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.tag_slice_no_unrelated_module,
+      `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.tag_slice_dep_closed,
+      `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.forbid_tags_fence_sound,
+      `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.runtime_stage_preserves_make_spec,
+      `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.merged_plane_breaks_cold_isolation,
+      `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.core_leaked_ffi_breaks_withdrawal_pruning,
+      `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.root_only_tag_negation_leaks_forbidden_dep,
+      `YuanxuProof.ModuleSystem.Authoring.StructuralContracts.missing_sibling_facade_refused,
+      `YuanxuProof.ModuleSystem.Authoring.StructuralContracts.admitted_module_has_sibling_facade,
+      `YuanxuProof.ModuleSystem.Authoring.StructuralContracts.core_module_requires_schema_and_core_decl,
+      `YuanxuProof.ModuleSystem.Authoring.StructuralContracts.core_extension_point_must_exist_in_exports,
+      `YuanxuProof.ModuleSystem.Authoring.StructuralContracts.feature_needs_no_core_ceremony,
+      `YuanxuProof.ModuleSystem.Authoring.StructuralContracts.feature_with_core_block_refused,
+      `YuanxuProof.ModuleSystem.Authoring.StructuralContracts.feature_with_refine_refused,
+      `YuanxuProof.ModuleSystem.Authoring.StructuralContracts.over_on_non_overridable_slot_refused,
+      `YuanxuProof.ModuleSystem.Authoring.StructuralContracts.constant_record_field_protected_under_merge,
+      `YuanxuProof.ModuleSystem.Authoring.StructuralContracts.missing_sibling_allows_internal_path_drift,
+      `YuanxuProof.ModuleSystem.Authoring.StructuralContracts.unchecked_over_corrupts_append_slot] do
     unless environment.contains required do
       throwError "Required Core integration theorem was not loaded: {required}"
   let mut count : Nat := 0

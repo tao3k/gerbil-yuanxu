@@ -35,9 +35,9 @@
                  yuanxu-json-schema-normalization-schema)
         (only-in "./json-schema-values.ss"
                  yuanxu-json-schema-null?)
-        (only-in :std/text/pregexp
-                 pregexp
-                 pregexp-match))
+        (only-in :std/text/rx
+                 compile-rx
+                 rx-match?))
 
 (export yuanxu-json-schema-node-valid?)
 
@@ -201,7 +201,7 @@
        (or (yuanxu-json-schema-pattern-property-compiled pattern-property)
            #f))
     (if (and compiled-pattern
-             (pregexp-match compiled-pattern key))
+             (rx-match? compiled-pattern key))
       #t #f))))
 
 ;; : (-> RegexSource CompiledPattern)
@@ -213,7 +213,7 @@
             (with-catch
              (lambda (_failure) #f)
              (lambda ()
-               (pregexp pattern))))
+               (compile-rx pattern))))
         (when compiled-pattern
           (set! +yuanxu-json-schema-compiled-pattern-cache+
                 (cons (cons pattern compiled-pattern)
@@ -379,7 +379,7 @@
           (let (compiled-pattern
                 (yuanxu-json-schema-compiled-pattern bound))
             (and compiled-pattern
-                 (pregexp-match compiled-pattern value))))
+                 (rx-match? compiled-pattern value))))
     #t #f))
 
 (def (yuanxu-json-schema-array-node-valid? node value)

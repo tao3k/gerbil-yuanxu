@@ -1,0 +1,195 @@
+:PROPERTIES:
+:ID: yuanxu:module-system:feature:selection-lifecycle
+:CUSTOM_ID: selection-lifecycle
+:OWNER_REPO: gebril-yuanxu
+:DOC_KIND: architecture
+:CATEGORY: module-system.lifecycle
+:STATUS: active
+:END:
+# SPDX-FileCopyrightText: 2026 tao3k team and Contributors
+#
+# SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
+
+#+TITLE: Toggleable Sub-Module Selection, Reloading & Build Closure
+#+STARTUP: overview indent align
+#+PROPERTY: header-args:scheme :exports code :eval no
+
+* Selection Surface (=init.ss= / =yuanxu!=)                         :plane_b:
+:PROPERTIES:
+:CUSTOM_ID: selection-surface
+:PLANE: plane_b
+:ENFORCED_BY: module-system/source/selection.ss
+:STATUS: active
+:END:
+
+A Feature sub-module is toggled directly beside its owning Core module in
+=yuanxu!= using =+flag= / =-flag= tokens (combining compact Lisp flag authoring
+with Nix-style pure option/contract semantics):
+
+#+NAME: schema-init-selection
+#+begin_src scheme
+(import (only-in :tao3k/yuanxu/lang yuanxu!))
+
+(yuanxu!
+  :load-modules "./modules" mode: explicit mount: Modules export: ModulesSource
+  (query +gql +explain -cache)
+  (context +memory +document)
+  (sandbox +docker +fanout))
+#+end_src
+
+#+CAPTION: Flag token semantics on a selected module
+#+NAME: tbl-flag-semantics
+| Token | Meaning | File Loading / Compilation | Interaction with =implies:= / =requires:= |
+|-------+---------+----------------------------+-------------------------------------------|
+| =+<flag>= | Explicitly activate sub-module | Loaded and projected into =std-make-spec= | Activates transitive =implies:= unless withdrawn |
+| =-<flag>= | Explicitly withdraw/forbid sub-module | Never loaded, never compiled | Dominates =implies:=; triggers =withdrawn-requirement= if hard-required |
+| Omitted | Inactive by default | Loaded iff transitively implied | Activated only when implied by an active flag |
+
+* Resolution Algorithm (=module-system/feature/resolver.ss=)      :invariant:
+:PROPERTIES:
+:CUSTOM_ID: resolution-algorithm
+:PLANE: plane_b
+:ENFORCED_BY: module-system/feature/resolver.ss
+:PROOF: YuanxuProof.FeatureSystem.Resolution
+:STATUS: active
+:END:
+
+Given Core's declared feature map =D=, explicit activations =P=, and explicit
+withdrawals =N=:
+
+1. *Admission*: Reject any =f ∈ (P ∪ N) \ dom(D)= (=unknown-feature=) and any
+   =f ∈ P ∩ N= (=contradictory-selection=).
+2. *Withdrawal-Dominant =implies= Closure*: Compute least fixed point =A= from
+   =A₀ = P= adding =y ∈ implies(x)= whenever =x ∈ A= and =y ∉ N=.
+3. *Requirement & Conflict Check*:
+   - For =x ∈ A, r ∈ requires(x)=: if =r ∈ N= emit =withdrawn-requirement=;
+     if =r ∉ A= emit =missing-dependency=.
+   - For =x ∈ A, c ∈ conflicts(x)=: if =c ∈ A= emit =feature-conflict=.
+4. *Deterministic Topological Order*: Schedule =A= over edges
+   =requires ∪ (implies ∩ A)= using =:clan/poo/graph/schedule=
+   (=graph.schedule-owned=) and =:clan/poo/graph/scc= (=scc.partition=) for
+   =dependency-cycle= diagnostics. Order is independent of hash-table order.
+
+* Data-Driven Active Predicates (Zero Global State)                 :plane_a:
+:PROPERTIES:
+:CUSTOM_ID: active-predicates
+:PLANE: plane_a
+:ENFORCED_BY: module-system/feature/extension.ss
+:STATUS: active
+:END:
+
+Conditional adaptation inspects admitted data explicitly rather than global
+mutable context:
+
+#+NAME: schema-active-predicates
+#+begin_src scheme
+(import :tao3k/yuanxu/module-system/feature)
+
+(feature.active? scope 'gql)                      ;; => :boolean
+(feature.module-active? exports 'query 'gql)      ;; => :boolean
+#+end_src
+
+Each predicate is defined locally as =active?= / =module-active?= inside
+=extension.ss=, exported cleanly via =(prefix-out ... feature.)= in
+=module-system/feature.ss=, and carries a compile-time =defspecializer= worker
+when its receiver is statically proved =: object=.
+
+* Dual-Plane Build Closure & Reload Pruning                            :gate:
+:PROPERTIES:
+:CUSTOM_ID: build-closure-pruning
+:PLANE: both
+:ENFORCED_BY: module-system/graph/build-closure.ss
+:PROOF: YuanxuProof.ModuleSystem.Building.InterfaceRoots
+:STATUS: active
+:END:
+
+:INVARIANT:
+1. Selecting Core module =<name>= projects =modules/<name>/interface.ss=, its
+   declared =build.ss= targets, and — whenever sibling =modules/<name>.ss=
+   exists — its Plane A static facade and native Gerbil import closure.
+2. Selecting =+<flag>= projects =features/<flag>/interface.ss=, its optional
+   =features/<flag>/build.ss=, and — whenever sibling =features/<flag>.ss=
+   exists — its Plane A static facade and native Gerbil import closure under
+   contributor =(<name> . <flag>)=.
+3. Deselecting =<name>= omits both Plane A and Plane B targets. Withdrawing
+   =-<flag>= removes every build target exclusive to =(<name> . <flag>)= while
+   retaining shared targets.
+4. Switching =(query +gql)= to =(query -gql)= cleanly recomputes the exact
+   build closure and composed scope without stale artifacts or residual slots.
+:END:
+
+* Boolean Tag Slicing & Two-Stage Profiles (=assembly= vs =runtime=) :extensible:gate:
+:PROPERTIES:
+:CUSTOM_ID: tags-and-two-stage-profiles
+:PLANE: both
+:ENFORCED_BY: module-system/graph/build-closure.ss
+:PROOF: YuanxuProof.ModuleSystem.Building.InterfaceRoots
+:STATUS: active
+:END:
+
+Cold =tags:= and =Profiles= are elevated from passive runtime metadata to
+first-class **build-time and runtime selectors** integrated directly into the
+warm =build-closure.ss= fast path (eliminating the legacy =(bail #f)= fallback
+on =profile:=).
+
+** Boolean Tag Algebra Over Cold =interface.ss=
+:PROPERTIES:
+:CUSTOM_ID: boolean-tag-algebra
+:PLANE: both
+:END:
+
+Tag queries support composable Boolean expressions over each module's cold
+=tags:= list:
+
+- =tag= (symbol): matches modules declaring =tag ∈ mod.tags=
+- =(and q₁ q₂ ...)=: conjunction
+- =(or q₁ q₂ ...)=: disjunction
+- =(not q)=: negation
+
+Both =yuanxu!= windows (=:tags <expr>=) and =init.exports= build/test queries
+(=.make-spec tags: <expr>=, =.test-spec tags: <expr>=) evaluate tag filters
+strictly on cold Plane B metadata and compute the exact transitive dependency
+closure for =std-make-spec=.
+
+:INVARIANT:
+*Soft Root Selection (=select-tags:=) vs Hard Closure Fence (=exclude-tags:= / =forbid-tags:=)*:
+1. =select-tags: Q= selects the root set =R = {m | eval(Q, m.tags)}= and
+   projects its minimal transitive dependency closure =closure(R)= (pulling in
+   supporting utilities that do not carry =Q= itself).
+2. =exclude-tags: E= in a Profile's =assembly:= stage is NOT merely a root
+   filter =(and Q (not E))= — naive root-only negation leaks forbidden
+   transitive dependencies (proved by
+   =root_only_tag_negation_leaks_forbidden_dep= in
+   =YuanxuProof.ModuleSystem.Building.DualPlaneSlicing=). Instead,
+   =exclude-tags: E= acts as a **Hard Transitive Closure Fence**: after
+   withdrawal-fenced feature pruning (=-flag=), if ANY surviving module in
+   =closure(R)= still matches =E=, assembly refuses with
+   =excluded-dependency-violation=.
+:END:
+
+** Two-Stage Profile Architecture
+:PROPERTIES:
+:CUSTOM_ID: two-stage-profiles
+:PLANE: both
+:END:
+
+#+CAPTION: Strict stage factorization of Yuanxu Profiles
+#+NAME: tbl-two-stage-profiles
+| Profile Stage | Controlled Surface | Build Impact (=std-make-spec= / CAS) | Invariant |
+|---------------+--------------------+--------------------------------------+-----------|
+| *Assembly Stage* (=assembly:=) | =select-tags:=, =exclude-tags:=, =feature-flags:= (per-ID or =by-tag= =+flag=/=-flag=), =gxc-options:=, FFI target selection | Directly slices =std-make-spec=, AOT exe closure, and CAS artifact key | Explicit =-flag= always dominates =implies:=; unselected FFI/feature targets never enter Make |
+| *Runtime Stage* (=runtime:=) | =extends:= (to declared =extension-points:=), =overrides:= (config/opt-in slots), monotonic =contracts:= | *Zero recompilation*: =std-make-spec= is byte-for-byte invariant | Default-closed Core enforced even for global =by-tag= Profiles; applies via =converge-runtime-overlay= |
+
+** Cross-Package Cold Partial Consumption
+:PROPERTIES:
+:CUSTOM_ID: cross-package-cold-slicing
+:PLANE: plane_b
+:END:
+
+Downstream windows referencing an upstream package via
+=(from: :upstream/init ModulesSource)= may combine =:tags= and =:profiles= to
+project ONLY the matched upstream subgraph and its transitive dependencies.
+Unmatched upstream modules — including their C/FFI system prerequisites — stay
+cold and are never compiled.
+
+See [[file:usage.org::#usage-guide][usage.org]] for complete copy-ready recipes covering all five use cases.

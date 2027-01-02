@@ -1,0 +1,106 @@
+:PROPERTIES:
+:ID: yuanxu:module-system:feature:yuanxu-architecture
+:CUSTOM_ID: yuanxu-architecture
+:OWNER_REPO: gebril-yuanxu
+:DOC_KIND: architecture
+:CATEGORY: module-system.self-architecture
+:STATUS: active
+:END:
+# SPDX-FileCopyrightText: 2026 tao3k team and Contributors
+#
+# SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
+
+#+TITLE: Yuanxu Internal Architecture & Gerbil v0.19.1 Refactoring Blueprint
+#+STARTUP: overview indent align
+#+PROPERTY: header-args:scheme :exports code :eval no
+
+* Structural Audit of Current Yuanxu Package                        :invariant:
+:PROPERTIES:
+:CUSTOM_ID: current-yuanxu-audit
+:STATUS: active
+:END:
+
+Empirical inspection of =gebril-yuanxu= (31 production directories, 198 Core
+modules, ~48,000 LOC) reveals four structural issues that diverge from official
+Gerbil v0.19.1 =src/std/= conventions and Yuanxu's own Dual-Plane standard:
+
+#+CAPTION: Empirical audit of Yuanxu's current internal organization
+#+NAME: tbl-yuanxu-audit
+| Structural Deficit | Current Measurement | Root Cause |
+|--------------------+---------------------+------------|
+| Missing Sibling Facades | *0 / 31* directories have a sibling =<pkg>.ss= facade | Early layout used nested =<pkg>/interface.ss= umbrella dumps instead of official Gerbil =<pkg>.ss= + =<pkg>/interface.ss= |
+| Legacy Umbrella =interface.ss= | 11 directories (=graph/=, =ops/=, =object/=, =module-system/{,building,epoch,feature,schema,source,units}/=, =modules/json-schema/=) | Mixed protocol types and heavy implementations inside one =interface.ss= |
+| Oversized Catch-All Folders | =module-system/source/= (36 files, 12,019 LOC); =module-system/feature/= (21 files, 5,636 LOC) | Multiple orthogonal concerns (admission, reader, linker, role contracts, retired DomainCase/Bundle-v1) co-located |
+| Micro-Folder Sprawl | 9 folders with 1–2 files (=bootstrap/=, =syntax/=, =composition/=, =contribution/=, =module-system/{graph,observability,projection}/=) | Split by historical RFC chronology instead of orthogonal domain planes |
+
+* Target Orthogonal Gerbil v0.19.1 Architecture for Yuanxu          :plane_a:
+:PROPERTIES:
+:CUSTOM_ID: target-yuanxu-layout
+:PLANE: plane_a
+:STATUS: active
+:END:
+
+Yuanxu applies **the exact same contract rules to itself** as it enforces on
+downstream projects (dogfooding 100%): every subsystem exposes a mandatory
+sibling =<pkg>.ss= facade using native =(prefix-out (import: ...) <ns>.)= and
+a zero-heavy-dependency =<pkg>/interface.ss= protocol built with Gerbil
+v0.19.1 primitives (=deferror-class=, sealed =defstruct final: #t=, native
+=interface=, =definstance (Table K V)=, =defspecializer=, =:std/text/rx=).
+
+#+NAME: layout-yuanxu-v0191
+#+begin_example
+tao3k/yuanxu/
+├── lang.ss                     # Public language entry (`yuanxu!`, `yuanxu-autoload`, etc.)
+├── prelude.ss                  # Package-local prelude (consumers stay on `:gerbil/core`)
+├── core-spec.ss                # Pure Core library inventory (zero `modules/*`)
+├── build.ss                    # Cold-safe `(defbuild-script core-spec)`
+├── init.ss                     # Dogfood `yuanxu!` selecting `modules/json-schema`
+│
+├── contract.ss                 # [Facade]  contract.* (unifies types/ + admission/ + contribution/ + composition/)
+├── contract/
+│   ├── interface.ss            # [Protocol] ContractError, Evidence sealed structs, Gerbil interfaces
+│   ├── facts.ss                # Immutable fact & validation evidence structs
+│   ├── roles.ss                # Constant-slot overlay & lineage
+│   ├── admission.ss            # Source & publication admission (lazy JSON-Schema bridge)
+│   └── verification.ss         # Contribution & qualification verification
+│
+├── graph.ss                    # [Facade]  graph.*
+├── graph/                      # Protocol interface.ss + operations + algorithms/control
+├── profile.ss                  # [Facade]  profile.* (Two-Stage assembly/runtime + bundle composition)
+├── profile/                    # Protocol interface.ss + composition + policy/gate
+│
+├── module-system.ss            # [Facade]  ms.* (unified public module-system surface)
+├── module-system/
+│   ├── authoring.ss            # [Facade]  authoring.* (Anti-Agent structural & composition contract gates)
+│   ├── authoring/              # contracts.ss (Core/Feature/Sibling/Over/Override) + roles + admission
+│   ├── feature.ss              # [Facade]  feature.* (7-line prefix-out over 3-file ~325 LOC kernel)
+│   ├── feature/                # interface.ss + resolver.ss + extension.ss (retires 17 legacy files)
+│   ├── selection.ss            # [Facade]  selection.* (`yuanxu!`, Boolean Tag Algebra, Two-Stage Profiles)
+│   ├── selection/              # init-syntax, init-expansion, flags, tag-expr, select-graph
+│   ├── building.ss             # [Facade]  building.* (`std-make-spec`, `foreground: #t`, CAS & FFI pruning)
+│   ├── building/               # projection, closure, artifacts, program, test-projection, epoch
+│   ├── loading.ss              # [Facade]  loading.* (cold discovery, reader, linker, namespace projection)
+│   └── loading/                # Clean decomposition of legacy 36-file source/ into admission + reader + link
+│
+├── ops.ss + ops/               # [Facade]  ops.* (process scripts & selected package realization)
+├── observability.ss + observability/ # [Facade] obs.* (testing-case, fixture, memory, output)
+│
+└── modules/
+    ├── json-schema.ss          # [Facade]  json-schema.* (Dogfood mandatory Plane A sibling facade!)
+    └── json-schema/            # Dogfood Core Module (types.ss, objects.ss, func.ss, config.ss, interface.ss, build.ss)
+#+end_example
+
+* Phased Zero-Breakage Migration Plan                                  :gate:
+:PROPERTIES:
+:CUSTOM_ID: yuanxu-migration-waves
+:STATUS: active
+:END:
+
+#+CAPTION: Disciplined multi-wave migration of Yuanxu internals to Gerbil v0.19.1
+#+NAME: tbl-yuanxu-waves
+| Wave | Scope | Deliverables | Verification Gate |
+|------+-------+--------------+-------------------|
+| *Wave 1 (Landed)* | Anti-Agent Contract Kernel + Dogfood Facades | =module-system/authoring/contracts.ss= + =module-system/authoring.ss=; =module-system/feature/extension.ss= + =module-system/feature.ss=; =modules/json-schema.ss=; =StructuralContracts.lean= (11 theorems) | =lake build= (0 =sorryAx=), 198+ Core compile, =t/feature-structural-contracts-test.ss= |
+| *Wave 2* | Retire Legacy 17-file =feature/= & Wire Core | Re-point =source/{selection,link,build}.ss= to =module-system/feature.ss=; delete =domain-case/*=, =bundle-v1-*=, =policy/adapter/handoff=; enforce =CoreModuleContract= + =SiblingFacadeContract= in =source/publication.ss= & =source/role-forms.ss= | Full =features=, =modules=, =building= CI test groups |
+| *Wave 3* | Boolean Tag Algebra & Two-Stage Profiles in =build-closure.ss= | Replace =(bail #f)= on =profile:= with real =assembly:= / =runtime:= split, hard =forbid-tags:= closure fence, Feature-owned =features/<flag>/build.ss= FFI pruning | =DualPlaneSlicing.lean= correspondence + 1000-module warm-path perf gate |
+| *Wave 4* | Subsystem Consolidation & Sibling Facades | Consolidate 31 folders → 9 orthogonal sibling-facade subsystems (=contract.ss=, =graph.ss=, =profile.ss=, =ops.ss=, =observability.ss=, =module-system/{authoring,feature,selection,building,loading}.ss=); split 36-file =source/= monolith; migrate remaining =:~ hash-table?= → =(Table ...)= and =object<-alist= → native =interface= | Full 27-group CI matrix + =check-package-namespace= + zero-warning v0.19.1 build |

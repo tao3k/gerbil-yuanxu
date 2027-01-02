@@ -13,9 +13,9 @@
                  .ref
                  .slot?
                  object?)
-        (only-in :std/text/pregexp
-                 pregexp
-                 pregexp-match)
+        (only-in :std/text/rx
+                 compile-rx
+                 rx-match?)
         (only-in :tao3k/yuanxu/utilities/functional
                  yuanxu-predicate-and
                  yuanxu-predicate-or
@@ -217,7 +217,7 @@
        (lambda (_error) #f)
        (lambda ()
          (if (string? pattern)
-           (if (pregexp-match (pregexp pattern) value) #t #f)
+           (rx-match? (compile-rx pattern) value)
            #f)))
     #t #f))
 

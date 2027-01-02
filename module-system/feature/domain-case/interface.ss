@@ -30,7 +30,7 @@
    (supers)))
 
 (def (yuanxu-domain-case-cache? value) => :boolean
-  (domain-case-object-kind? value +yuanxu-domain-case-cache-kind+))
+  (if (domain-case-object-kind? value +yuanxu-domain-case-cache-kind+) #t #f))
 
 (def (yuanxu-domain-case-cache-closure-count (cache :~ object?))
   (vector-ref (.ref cache 'metrics) 0))
@@ -43,7 +43,7 @@
     (vector-set! metrics index (+ 1 (vector-ref metrics index)))))
 
 (def (yuanxu-domain-case? value) => :boolean
-  (domain-case-object-kind? value +yuanxu-domain-case-kind+))
+  (if (domain-case-object-kind? value +yuanxu-domain-case-kind+) #t #f))
 
 (def (yuanxu-domain-case-instance-mix-count (domain-case :~ object?))
   (vector-ref (.ref domain-case 'metrics) 0))

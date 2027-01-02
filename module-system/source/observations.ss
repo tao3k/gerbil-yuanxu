@@ -541,7 +541,7 @@
   (let* ((cache (source-read-cache))
          (raw (and cache (hash-get cache (cons 'bytes path))))
          (cached (and raw (hash-ref cache path missing-source-query))))
-    (if (and raw (not (eq? cached missing-source-query))
+    (if (and (u8vector? raw) (not (eq? cached missing-source-query))
              (eq? text (source-text-content cached)))
       raw
       (string->utf8 text))))

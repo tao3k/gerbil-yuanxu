@@ -14,7 +14,7 @@ prelude: :gerbil/core
                  prelude-context? prelude-context-path
                  syntax->datum call-with-input-source-file)
         (only-in :gerbil/runtime/gambit current-readtable)
-        (only-in :gerbil/runtime/syntax __*readtable*)
+        (only-in :gerbil/runtime/readtable __*readtable*)
         (only-in :std/list/list filter filter-map)
         (only-in :std/misc/ports read-all-as-string)
         :tao3k/yuanxu/module-system/epoch/cache)

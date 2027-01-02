@@ -8,6 +8,7 @@
         (only-in :std/list/list find)
         (only-in :gerbil/expander eval-syntax current-expander-context make-top-context syntax->list core-read-module/sexp
                  core-import-module module-context-path)
+        (only-in :gerbil/expander/ast syntax-error?)
         (only-in :clan/poo/object .o .+ .cc .ref .get .call object? NoApplicableMethod?
                  object-slots $constant-slot-spec?)
         (only-in :clan/poo/types/object-contract ObjectContract.)

@@ -40,12 +40,28 @@
   (path-expand (.get program bin-name) (path-expand "bin" libdir)))
 
 ;; std/make treats the first list after a gxc: target name as target
-;; properties. Keep the extra-inputs row intact all the way to Make.
+;; properties. Keep the extra-inputs / foreground rows intact all the way to Make.
+(def (valid-extra-inputs? inputs) => :boolean
+  (if (and (list? inputs)
+           (andmap (lambda (input) (and (string? input) (> (string-length input) 0))) inputs))
+    #t #f))
+
+(def (make-target-props? props) => :boolean
+  (if (and (list? props) (pair? props) (even? (length props)))
+    (let loop ((rest props))
+      (cond
+       ((null? rest) #t)
+       ((eq? (car rest) extra-inputs:)
+        (and (valid-extra-inputs? (cadr rest)) (loop (cddr rest))))
+       ((eq? (car rest) foreground:)
+        (and (boolean? (cadr rest)) (loop (cddr rest))))
+       (else #f)))
+    #f))
+
 (def (make-library-options? options) => :boolean
   (if (match options
-        ([[extra-inputs: (? list? inputs)] . flags]
-         (and (andmap (lambda (input) (and (string? input) (> (string-length input) 0))) inputs)
-              (andmap string? flags)))
+        ([(? make-target-props? _props) . flags]
+         (andmap string? flags))
         (else (and (list? options) (andmap string? options))))
     #t #f))
 

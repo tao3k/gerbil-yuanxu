@@ -295,12 +295,13 @@
                            build-selection: (build-selection #f))
   (load-module-source source publication-reader module-view make-publication-reader
     build-selection))
-(def (load-module-source source publication-reader module-view reader-maker build-selection)
-  (using (reader-maker : :procedure)
-    (when (current-module-build-phase?)
+(def (load-module-source source publication-reader module-view (reader-maker : :procedure) build-selection)
+  (when (current-module-build-phase?)
     (error "Module build phase cannot reload the root module selection"))
   (if (and (string? source) (not publication-reader))
-     (let ((reader #f) (context-construction-intact? (object-construction-current?)))
+     (let ((reader #f)
+           (maker-cell (vector reader-maker))
+           (context-construction-intact? (object-construction-current?)))
        ;; Namespace discovery owns only directory/init observations. Construct
        ;; the runtime interpreter and its Gerbil support on the first publication
        ;; demand, not while enumerating names or making inert module views.
@@ -310,10 +311,11 @@
            (unless reader
            (unless (original-current? (.ref context 'generation))
              (error "stale module scope generation" (.ref context 'generation)))
-           (set! reader (module-source-measure-operation 'reader-bootstrap reader-maker))
-           ;; A refresh's deferred factory can still reference the previous
-           ;; reader. The new reader now owns the exact transfer associations.
-           (set! reader-maker #f)
+           (let (maker (vector-ref maker-cell 0))
+             ;; A refresh's deferred factory can still reference the previous
+             ;; reader. Clear the cell so the old maker can be collected.
+             (vector-set! maker-cell 0 #f)
+             (set! reader (module-source-measure-operation 'reader-bootstrap maker)))
            ;; Runtime Gerbil bootstrap may initialize code. No directory approval
            ;; crosses that boundary, even before the first candidate is read.
            (unless (original-current? (.ref context 'generation))
@@ -366,7 +368,7 @@
        (if (string? source)
          (module-directory-context source publication-reader
            build-selection: build-selection) source)
-       #f #f module-view))))
+       #f #f module-view)))
 (def (link-module-context context-value (realization #f) (original-graph #f) (module-view #f)
                           (source-publications #f) (source-prepared #f) (read-located #f)
                           (location-current? #f) (candidate-read #f) (candidate-location-current? #f)

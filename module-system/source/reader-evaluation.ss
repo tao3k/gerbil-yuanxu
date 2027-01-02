@@ -7,7 +7,8 @@
                  __module-registry expander-context-id module-context?
                  module-context-code module-context-path expander-context-table
                  module-context-import)
-        (only-in :gerbil/runtime __compile-top __compile-top-source)
+        (only-in :gerbil/expander/core __expander-default-compile __expander-default-eval)
+        (only-in :gerbil/expander/bootstrap bootstrap-compile)
         (only-in :gerbil/expander module-import? module-import-source module-export-context
                  module-import-phi import-set? import-set-source import-set-phi)
         (only-in :std/list/list append-map)
@@ -15,7 +16,8 @@
         (only-in :clan/poo/object/read-projection owned-read-function-scope?)
         (only-in :tao3k/yuanxu/module-system/source/admission current-module-source-observer
                  module-source-measure-operation module-source-type)
-        (only-in :gerbil/runtime/loader list-modules))
+        (only-in :gerbil/runtime/loader list-modules)
+        (only-in :gerbil/runtime/table raw-table-length))
 (export register-reader-wrapper! make-reader-evaluation-scope reader-compiled-import-observer observe-reader-work release-reader-expansions!
         remove-reader-tree reader-body)
 
@@ -35,8 +37,10 @@
 (def (standard-gerbil-evaluation?) => :boolean
   (let ((compile (current-expander-compile)) (evaluate (current-expander-eval))
         (owner (current-reader-evaluation-owner)))
-    (if (or (and (or (eq? compile __compile-top) (eq? compile __compile-top-source))
-                 (eq? evaluate ##eval))
+    (if (or (and (or (eq? compile bootstrap-compile)
+                     (and __expander-default-compile (eq? compile __expander-default-compile)))
+                 (or (eq? evaluate ##eval)
+                     (and __expander-default-eval (eq? evaluate __expander-default-eval))))
             (and owner (reader-evaluation-owner-standard? owner)
                  (eq? compile (reader-evaluation-owner-compile owner))
                  (eq? evaluate (reader-evaluation-owner-evaluate owner))))
@@ -168,14 +172,14 @@
         (when (eq? stage 'reader-body-expanded)
           ;; Scalar widths distinguish binding/edge growth from the number of
           ;; source bodies. Do not retain runtime contexts in telemetry keys.
-          (observer 'reader-private-bindings (hash-length (expander-context-table context)))
+          (observer 'reader-private-bindings (raw-table-length (expander-context-table context)))
           (observer 'reader-private-import-edges (length (module-context-import context))))
         ;; Only interface bodies receive phase snapshots. Other private bodies
         ;; contribute scalar work counts without sampling once per dependency.
         (when (string-suffix? "-interface.ss" (module-context-path context))
           (observer
             (list 'reader-declaration
-              (cons 'bindings (hash-length (expander-context-table context)))
+              (cons 'bindings (raw-table-length (expander-context-table context)))
               (cons 'imports (length (module-context-import context)))) 1))))))
   (def (owned-body-origin context form)
     (and (module-context? context) (zero? (current-expander-phi))
@@ -258,7 +262,7 @@
         (let (path (module-context-path context))
           (when (and (string? path) (string-suffix? "-interface.ss" path))
             (set! interface-bindings
-              (+ interface-bindings (hash-length (expander-context-table context))))))
+              (+ interface-bindings (raw-table-length (expander-context-table context))))))
         (slot-set! context 'code #f)
         (set! released (+ released 1)))) completed)
   (when (current-module-source-observer)

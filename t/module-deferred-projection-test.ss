@@ -9,7 +9,7 @@
         (only-in :tao3k/yuanxu/module-system/feature/model feature-descriptor)
         (only-in :tao3k/yuanxu/module-system/source/link module-program-namespace module-program-feature)
         (only-in :gerbil/expander current-expander-module-import current-expander-context make-top-context eval-syntax datum->syntax)
-        (only-in :gerbil/runtime/syntax SyntaxError? SyntaxError-message)
+        (only-in :gerbil/expander/ast SyntaxError? SyntaxError-message)
         (only-in :tao3k/yuanxu/module-system/source/compiled-role compiled-role-values)
         (only-in :tao3k/yuanxu/module-system/source/deferred-declaration module-deferred-role-exports))
 (export module-deferred-projection-test)

@@ -9,6 +9,7 @@
         (only-in :tao3k/yuanxu/module-system/building/program-publication project-program-init)
         (only-in :gerbil/expander core-import-module core-resolve-library-module-path
                  expander-context-id module-context? module-context-path import-module current-expander-compiling?)
+        (only-in :gerbil/expander/ast syntax-error?)
         (only-in :tao3k/yuanxu/module-system/building/source-closure
                  for-each-build-module call-with-build-stage
                  package-static-library-closure call-with-source-closure-registry)
@@ -309,6 +310,24 @@
                        retained-inputs
                        (foldr append '()
                          (map (lambda (entry) (.ref (.ref entry 'input) 'source-inputs)) kept)))))
+         ;; Yuanxu module roles depend on in-process `.with-compiler-inputs`
+         ;; expander hooks; Gerbil v0.19.1 `std/make` defaults to `processes: #t`
+         ;; (child `gxc` workers) unless a `gxc:` target specifies `foreground: #t`.
+         ;; Native `gsc`/C compilation still runs in parallel via the worker pool.
+         (with-foreground-target
+           (lambda (target)
+             (cond
+              ((string? target) `(gxc: ,target (foreground: #t)))
+              ((and (pair? target) (eq? (car target) 'gxc:))
+               (let ((tname (cadr target)) (opts (cddr target)))
+                 (cond
+                  ((and (pair? opts) (list? (car opts)))
+                   (let ((props (car opts)) (flags (cdr opts)))
+                     (if (memq foreground: props)
+                       target
+                       `(gxc: ,tname ,(append props '(foreground: #t)) ,@flags))))
+                  (else `(gxc: ,tname (foreground: #t) ,@opts)))))
+              (else target))))
          (module-value
           (foldr append '() (map (lambda (entry)
                  (let* ((name (if foreign?
@@ -325,10 +344,11 @@
                      (map
                        (lambda (row)
                          (def target row)
-                         (if (string? target) name
-                           `(,(car target) ,name ,@(cddr target))))
+                         (with-foreground-target
+                           (if (string? target) name
+                             `(,(car target) ,name ,@(cddr target)))))
                        (reverse (hash-ref make-target-index (.ref entry 'path) '())))
-                     (list `(gxc: ,name ,@(.ref entry 'options)))))) module-entries)))
+                     (list (with-foreground-target `(gxc: ,name ,@(.ref entry 'options))))))) module-entries)))
          ;; Keep the package's original native targets/options. The only
          ;; overlap removal is an already checked identical selected target.
          (library-value

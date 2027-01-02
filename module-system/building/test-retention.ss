@@ -9,7 +9,7 @@
                  slot-read-key slot-read-receiver slot-read-instance slot-read-value slot-read-dependencies)
         (only-in :clan/poo/mop ClosEffectiveMethod ClosInvocationFrame)
         (only-in :gerbil/runtime/interface interface-instance? interface-instance-object)
-        (only-in :gerbil/runtime/table raw-table? &raw-table-table &raw-table-count raw-table-for-each eq-hash)
+        (only-in :gerbil/runtime/table raw-table? &raw-table-table &raw-table-count raw-table-length raw-table-for-each eq-hash)
         (rename-in (only-in :gerbil/runtime/gambit table?) (table? gambit-table?))
         (only-in :gerbil/expander current-expander-compile current-expander-context
                  current-expander-phi expander-context? module-context? module-context-path
@@ -70,7 +70,7 @@
       (lambda (context role)
         (def value (row role))
         (vector-set! value 0 (+ 1 (vector-ref value 0)))
-        (vector-set! value 1 (+ (hash-length (expander-context-table context)) (vector-ref value 1)))
+        (vector-set! value 1 (+ (raw-table-length (expander-context-table context)) (vector-ref value 1)))
         (when (module-context-code context)
           (vector-set! value 2 (+ 1 (vector-ref value 2))))) reader-contexts)
     (hash-for-each (lambda (_form role)

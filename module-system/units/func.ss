@@ -6,7 +6,7 @@
 ;;; build.ss evaluation for the V2 Units domain.
 (import (runtime: :clan/poo/object)
         (only-in :gerbil/runtime/gambit current-readtable)
-        (only-in :gerbil/runtime/syntax __*readtable*)
+        (only-in :gerbil/runtime/readtable __*readtable*)
         (only-in :gerbil/expander
                  core-import-module core-module->prelude-context
                  make-module-context core-expand-module-body
@@ -46,9 +46,14 @@
   '(types func objects config interface))
 
 (def (read-source-text-fast (path : :string)) => :string
-  (with-catch
-    (lambda (_) (call-with-input-source-file path (lambda (p) (read-line p #f))))
-    (lambda () (utf8->string (read-file-bytes-fast path)))))
+  (let (res
+        (with-catch
+          (lambda (_)
+            (call-with-input-source-file path
+              (lambda (p) (let (s (read-line p #f)) (if (string? s) s "")))))
+          (lambda () (utf8->string (read-file-bytes-fast path)))))
+    (using (res : :string)
+      res)))
 
 (def (read-source-datums-fast (path : :string) (text #f))
   (let ((src (or text (read-source-text-fast path))))

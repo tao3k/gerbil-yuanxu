@@ -8,7 +8,7 @@
         (only-in :std/source this-source-file)
         (only-in "./qualification/module-testing/fixtures.ss" selection-fixture)
         (only-in :std/error Error? Error-message)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :gerbil/expander eval-syntax current-expander-context
                  import-module)
         (only-in "./qualification/module-init/fixture.ss" import-fixture-init!)
@@ -38,7 +38,7 @@
   (with-catch
     (lambda (exception)
       (let (text (if (Error? exception) (Error-message exception) ""))
-        (if (pregexp-match pattern text) #t
+        (if (rx-match? (compile-rx pattern) text) #t
             (begin (displayln "UNEXPECTED-REJECTION " text) #f))))
       (lambda () (thunk) #f)))
   (def (spec-of run)

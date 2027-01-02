@@ -7,6 +7,7 @@
         (only-in :std/io/tempfile make-temporary-file-name clear-temporary-file!)
         (only-in :gerbil/expander current-expander-context current-expander-module-import make-top-context
                  eval-syntax core-import-module expander-context-id)
+        (only-in :gerbil/expander/ast syntax-error?)
         (only-in :tao3k/yuanxu/module-system/building/interface yuanxu-init-build)
         (only-in :tao3k/yuanxu/module-system/building/source-package package-module-source-path)
         (only-in :tao3k/yuanxu/module-system/building/source-closure for-each-build-module)

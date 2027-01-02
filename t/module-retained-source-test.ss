@@ -3,7 +3,7 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 (import :std/test
         (only-in :std/io/tempfile call-with-temporary-directory)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :tao3k/yuanxu/observability/testing-case yuanxu-test-case)
         (only-in :tao3k/yuanxu/module-system/source/admission current-module-source-observer
                  call-with-module-source-read-cache)
@@ -69,7 +69,7 @@
             (check-equal?
               (with-catch
                 (lambda (exception)
-                  (if (pregexp-match "Reference to unbound identifier"
-                        (call-with-output-string
-                          (lambda (port) (display-exception exception port)))) #t #f))
+                  (rx-match? (compile-rx "Reference to unbound identifier")
+                    (call-with-output-string
+                      (lambda (port) (display-exception exception port)))))
                 (lambda () (eval-syntax 'Config) #f)) #t)))))))

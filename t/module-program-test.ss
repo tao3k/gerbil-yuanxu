@@ -5,7 +5,7 @@
         (only-in :std/io/tempfile call-with-temporary-directory)
         (only-in :std/misc/ports read-all-as-u8vector read-all-as-string)
         (only-in :std/error Error? Error-message)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :std/os/pid getpid)
         (only-in :tao3k/yuanxu/module-system/source/observations call-with-module-source-operation-measurement)
         (only-in :gerbil/expander core-import-module)
@@ -204,7 +204,7 @@
   (with-catch
     (lambda (exception)
       (def message (call-with-output-string (cut display-exception exception <>)))
-      (if (pregexp-match pattern message) #t
+      (if (rx-match? (compile-rx pattern) message) #t
         (begin (displayln "UNEXPECTED-STD-REFUSAL " message) #f)))
     (lambda () (action) #f)))
 (def (official-executable-options kind (keys '()))

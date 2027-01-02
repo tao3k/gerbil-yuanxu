@@ -3,7 +3,8 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 ;;; This owner deliberately imports only the Gerbil. It can discover the Core
 ;;; build-tool closure before any application Module has been compiled.
-(import (only-in :gerbil/expander core-import-module current-expander-context make-top-context
+(import (only-in :gerbil/runtime/table raw-table-ref)
+        (only-in :gerbil/expander core-import-module current-expander-context make-top-context
                  current-expander-module-import expander-context-id expander-context-table
                  core-resolve-library-module-path
                  module-context? module-context-import module-context-path module-context-export
@@ -198,7 +199,7 @@
           (let* ((e (car es))
                  (owner (module-export-context e))
                  (tbl (and owner (expander-context-table owner)))
-                 (b (and tbl (hash-get tbl (module-export-key e)))))
+                 (b (and tbl (raw-table-ref tbl (module-export-key e) #f))))
             (or (not b) (syntax-binding? b) (import-binding? b))))
          (else (lp (cdr es))))))))
 

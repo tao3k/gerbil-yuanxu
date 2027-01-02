@@ -128,6 +128,8 @@
            "(import :std/source (only-in :clan/poo/object .o) (only-in :tao3k/yuanxu/module-system/source/observations module-source-read))\n(export dsl-json-layer dsl-json-layer-at)\n(def (dsl-json-layer-at path dir)\n  (let ((text (module-source-read (path-expand path dir))))\n    (.o raw: text)))\n(defsyntax (dsl-json-layer stx)\n  (syntax-case stx ()\n    ((_ path)\n     (with-syntax ((dir (stx-source-directory stx)))\n       #'(dsl-json-layer-at path 'dir)))))\n")
           ("modules/dsl/config.ss" .
            "(export Config)\n(.def Config kind: \"dsl\")\n")
+          ("modules/dsl/build.ss" .
+           "(import (only-in :clan/poo/object .def .o))\n(.def Build defbuild-script: (.o spec: '(\"types\" \"objects\" \"dsl-proto\" \"config\" \"interface\")))\n")
           ("modules/dsl/interface.ss" .
            "(import (only-in \"./types.ss\" ScopeContract) (only-in \"./config.ss\" Config))\n(export Dsl)\n(.def Dsl\n  identity: 'dsl\n  tags: '(test)\n  role-prelude: (.o config: '((only-in \"./dsl-proto.ss\" dsl-json-layer)))\n  core: (.o scope-contract: ScopeContract exports: Config)\n  features: (.o))\n")
           ("modules/demo/types.ss" .
@@ -138,6 +140,8 @@
           ;; Zero import for .def or dsl-json-layer: collected from selected (dsl).
           ("modules/demo/config.ss" .
            "(export Config)\n(def Base (dsl-json-layer \"./layer.txt\"))\n(.def (Config @ [Base]))\n")
+          ("modules/demo/build.ss" .
+           "(import (only-in :clan/poo/object .def .o))\n(.def Build defbuild-script: (.o spec: '(\"types\" \"objects\" \"config\" \"interface\")))\n")
           ("modules/demo/interface.ss" .
            "(import (only-in \"./types.ss\" DemoScopeContract) (only-in \"./config.ss\" Config))\n(export Demo)\n(.def Demo identity: 'demo tags: '(test) core: (.o scope-contract: DemoScopeContract exports: Config) features: (.o))\n")
           ;; Weak binding check: local definition shadows prelude dsl-json-layer cleanly.
@@ -147,6 +151,8 @@
            "(export ShadowObj.)\n(.def ShadowObj. ok: #t)\n")
           ("modules/shadowed/config.ss" .
            "(export Config)\n(def (dsl-json-layer _x) \"local-shadow\")\n(.def Config tag: (dsl-json-layer 'ignored))\n")
+          ("modules/shadowed/build.ss" .
+           "(import (only-in :clan/poo/object .def .o))\n(.def Build defbuild-script: (.o spec: '(\"types\" \"objects\" \"config\" \"interface\")))\n")
           ("modules/shadowed/interface.ss" .
            "(import (only-in \"./types.ss\" ScopeContract) (only-in \"./config.ss\" Config))\n(export Shadowed)\n(.def Shadowed identity: 'shadowed tags: '(test) core: (.o scope-contract: ScopeContract exports: Config) features: (.o))\n"))
         (lambda (root)

@@ -4,7 +4,7 @@
 (import :std/test :clan/poo/object
         (only-in :clan/poo/object/slot-observation call-with-slot-read-observer)
         (only-in :std/io/tempfile call-with-temporary-directory)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :std/make make)
         (only-in :gerbil/runtime/loader load-path set-load-path! add-load-path! load-module)
         (only-in :gerbil/expander core-read-module core-import-module import-module eval-syntax module-context-path expander-context-id
@@ -29,7 +29,7 @@
 (def (rejects? text thunk)
   (with-catch (lambda (e)
                 (def message (call-with-output-string (cut display-exception e <>)))
-                (def matched? (and (pregexp-match text message) #t))
+                (def matched? (rx-match? (compile-rx text) message))
                 (unless matched? (display "UNEXPECTED-REJECTION ") (display message) (force-output))
                 matched?)
     (lambda () (thunk) #f)))

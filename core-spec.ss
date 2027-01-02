@@ -206,4 +206,8 @@ prelude: :gerbil/core
     "module-system/authoring/syntax"
     "module-system/selection/init-syntax"
     "module-system/selection/init-expansion"
-    "module-system/source/role-forms"))
+    "module-system/source/role-forms"
+    "module-system/feature/extension"
+    "module-system/feature"
+    "module-system/authoring/contracts"
+    "module-system/authoring"))

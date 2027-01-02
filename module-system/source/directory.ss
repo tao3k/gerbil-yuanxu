@@ -6,7 +6,7 @@
         (only-in :gerbil/runtime/mop class-of)
         (only-in :gerbil/runtime/error Error::t)
         (only-in :gerbil/runtime/gambit current-readtable)
-        (only-in :gerbil/runtime/syntax __*readtable*)
+        (only-in :gerbil/runtime/readtable __*readtable*)
         (only-in :std/list/list delete-duplicates/hash any foldl length<=n?)
         (only-in :tao3k/yuanxu/module-system/source/preparation
                  module-source-package-prefix module-source-package-info)

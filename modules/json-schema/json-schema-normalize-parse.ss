@@ -190,7 +190,7 @@
                    "JSON Schema properties must be an object."
                    properties context))))))))
 
-(import (only-in :std/text/pregexp pregexp))
+(import (only-in :std/text/rx compile-rx))
 
 (def (yuanxu-json-schema-pair-entry-value entry)
   (using (entry : :pair)
@@ -272,7 +272,7 @@
                            context))))
        (cons (yuanxu-json-schema-pattern-property-record
               (yuanxu-contract-key->string name)
-         (pregexp (yuanxu-contract-key->string name))
+         (compile-rx (yuanxu-contract-key->string name))
               (car parsed))
              (cdr parsed))))
    patterns

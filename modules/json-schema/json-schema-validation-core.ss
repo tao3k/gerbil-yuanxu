@@ -20,9 +20,9 @@
                  yuanxu-json-schema-node-metadata
                  yuanxu-json-schema-pattern-property?
                  yuanxu-json-schema-pattern-property-compiled)
-        (only-in :std/text/pregexp
-                 pregexp
-                 pregexp-match))
+        (only-in :std/text/rx
+                 compile-rx
+                 rx-match?))
 
 (export +yuanxu-json-schema-validation-missing+
         yuanxu-json-schema-candidate-slot
@@ -256,7 +256,7 @@
        (or (yuanxu-json-schema-pattern-property-compiled pattern-property)
            #f))
     (if (and compiled-pattern
-             (pregexp-match compiled-pattern key))
+             (rx-match? compiled-pattern key))
       #t #f)))
 
 ;; : (-> RegexSource CompiledPattern)
@@ -268,7 +268,7 @@
             (with-catch
              (lambda (_failure) #f)
              (lambda ()
-               (pregexp pattern))))
+               (compile-rx pattern))))
         (when compiled-pattern
           (set! +yuanxu-json-schema-compiled-pattern-cache+
                 (cons (cons pattern compiled-pattern)
