@@ -6,7 +6,8 @@
         (only-in :std/list/list delete-duplicates/hash)
         (only-in :tao3k/yuanxu/ops/func run-script)
         (only-in :tao3k/yuanxu/ops/progress execution-progress!)
-        (only-in :tao3k/yuanxu/module-system/building/products selected-output-source-directory)
+        (only-in :tao3k/yuanxu/module-system/building/products
+                 selected-output-source-directory static-product-path)
         (only-in :gerbil/expander core-read-module/sexp)
         "./qualification/module-bootstrap/objects.ss")
 (export module-build-process-test)
@@ -101,7 +102,7 @@
       ;; must reuse its real products without compiling an alias.
       (def prelude-products
         (list (path-expand "tao3k/yuanxu/prelude.ssi" lib)
-              (path-expand "static/tao3k__yuanxu__prelude.scm" lib)))
+              (static-product-path 'tao3k/yuanxu/prelude lib)))
       (def (product-times)
         (map (lambda (path)
                (time->seconds (file-info-last-modification-time (file-info path))))
@@ -114,7 +115,7 @@
       (check-equal? (product-times) first-times)
       (check-equal? (file-exists? (path-expand "yuanxu/prelude.ssi" lib)) #f)
       (check-equal? (file-exists? (path-expand "legacy/prelude.ssi" lib)) #f)
-      (check-equal? (file-exists? (path-expand "static/legacy__prelude.scm" lib)) #f)
+      (check-equal? (file-exists? (static-product-path 'legacy/prelude lib)) #f)
       ;; Ordinary Make cleans the declared static source. Keep a separate,
       ;; unselected sentinel so cleanup isolation is checked independently.
       (def unselected (path-expand "tao3k/yuanxu/modules/example/unselected-output.scm" lib))

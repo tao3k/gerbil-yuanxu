@@ -1,7 +1,7 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 ;;; Installed Gerbil compilation, Core issuance, real service publication.
 (import :std/test :clan/poo/object
-        (only-in "../dev/gerbil/clean-outputs.ss" clean-selected-outputs!)
+        (only-in :tao3k/yuanxu/module-system/building/products clean-selected-outputs!)
         (only-in :std/error Error? Error-message)
         (only-in :std/misc/ports read-all-as-u8vector)
         (only-in :std/encoding/json write-json)

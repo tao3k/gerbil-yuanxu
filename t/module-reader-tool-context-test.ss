@@ -6,7 +6,7 @@
         (only-in "./qualification/module-testing/fixtures.ss" selection-fixture)
         (only-in :std/error Error? Error-message Error-irritants)
         (only-in :std/io/tempfile call-with-temporary-directory)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :clan/poo/object .get .call)
         (only-in :gerbil/expander core-import-module module-context-path)
         (only-in :tao3k/yuanxu/module-system/source/reader module-publication-reader)
@@ -36,7 +36,7 @@
                       (lambda (port)
                         (display (Error-message exception) port)
                         (write (Error-irritants exception) port))) ""))
-        (if (pregexp-match pattern text) #t
+        (if (rx-match? (compile-rx pattern) text) #t
             (begin
               (displayln "UNEXPECTED-REJECTION " (substring text 0 (min 400 (string-length text))))
               #f))))

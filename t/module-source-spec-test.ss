@@ -10,7 +10,7 @@
         (only-in "./qualification/module-testing/fixtures.ss" selection-fixture)
         (only-in :std/source this-source-file)
         (only-in :std/error Error? Error-message)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :gerbil/expander eval-syntax current-expander-context
                  import-module core-read-module/sexp)
         (only-in :tao3k/yuanxu/module-system/source/admission module-source-read))
@@ -46,7 +46,7 @@
 (def (rejects? pattern thunk)
   (with-catch
     (lambda (e)
-      (if (and (Error? e) (pregexp-match pattern (Error-message e))) #t
+      (if (and (Error? e) (rx-match? (compile-rx pattern) (Error-message e))) #t
           (begin (display-exception e) #f)))
       (lambda () (thunk) #f)))
   (def (change-source path test)
@@ -64,7 +64,7 @@
           source-roots: (list (path-expand "../.." root)) make-source: root))))
 
 (def (check-selected-source-spec! lib)
-  (check-equal? (file-exists? (path-expand "lib/tao3k/yuanxu" (getenv "GERBIL_PATH"))) #f)
+  (check-equal? (file-exists? (path-expand "tao3k/yuanxu" lib)) #f)
   ;; The author-facing declaration stays byte-for-byte unchanged.
   (check-equal? (module-source-read (path-expand "modules/json-schema/interface.ss" root))
                 (module-source-read (path-expand "modules/json-schema/interface.ss" owner)))

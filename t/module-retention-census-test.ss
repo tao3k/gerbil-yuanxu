@@ -6,13 +6,14 @@
                  module-context? module-context-code module-context-e
                  module-context-import module-context-export module-context-ns module-context-path)
         (only-in :gerbil/runtime/loader list-modules)
+        (only-in :gerbil/runtime/table raw-table-length)
         (only-in :gerbil/runtime/gambit unbound-global-exception?)
-        (only-in :clan/poo/slot-observation %call-with-recorded-slot-reads slot-read-dependencies slot-read-receiver)
+        (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads slot-read-dependencies slot-read-receiver)
         (only-in "./qualification/retention/payload.ss" report-retained-reads)
         (only-in :clan/poo/mop ClosEffectiveMethod ClosInvocationFrame)
         (only-in :tao3k/yuanxu/t/qualification/module-scale/fixture DeclarationFixture)
         (only-in :tao3k/yuanxu/module-system/source/role-forms module-init-export-name)
-        (only-in :tao3k/yuanxu/module-system/building/test-observation ModuleTestingProfile.)
+        (only-in :tao3k/yuanxu/observability/testing-observation ModuleTestingProfile.)
         (only-in :tao3k/yuanxu/observability/memory yuanxu-debug-memory-snapshot yuanxu-debug-cpu-microseconds)
         (only-in :tao3k/yuanxu/observability/testing-fixture yuanxu-test-fixture)
         (only-in :tao3k/yuanxu/module-system/source/admission current-module-source-observer
@@ -65,7 +66,7 @@
           (for-each
             (lambda (index amount) (vector-set! row index (+ (vector-ref row index) amount)))
             '(0 1 2 3 4 5 6 7 8 9)
-            (list 1 aliases (hash-length (expander-context-table context))
+            (list 1 aliases (raw-table-length (expander-context-table context))
                   (length (module-context-import context)) (length (module-context-export context))
                   (if (module-context-code context) 1 0)
                   (if state 1 0) (if resolved? 1 0)

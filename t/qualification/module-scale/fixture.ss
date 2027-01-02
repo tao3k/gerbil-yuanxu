@@ -40,6 +40,7 @@
   runtime-values?: #f
   poison-unselected?: #f
   profile-selection?: #f
+  write-build?: #t
   open-role-payloads?: #f
   .verify: verify-declaration-scale
   .acquire:
@@ -105,6 +106,12 @@
                                  '(error "unselected Config initializer ran")
                                  '(.o port: 5432))))
                 '((def Config 'configured) (export Config))))
+            (when write-build?
+              (write-fixture-source (path-expand "build.ss" directory)
+                (if (and poison-unselected? (not (memq id '(module-0 module-1))))
+                  '((error "unselected Build initializer ran"))
+                  '((.def Build defbuild-script:
+                      (.o spec: '("types" "objects" "config" "interface")))))))
             (write-fixture-source (path-expand "interface.ss" directory)
               `(,@(if (eq? id 'module-0) '()
                     '((import (rename-in (only-in "../module-0/types.ss" ScopeContract)

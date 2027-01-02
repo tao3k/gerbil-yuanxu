@@ -4,6 +4,7 @@
         (only-in :std/io/tempfile call-with-temporary-directory)
         (only-in :tao3k/yuanxu/ops/interface Ops)
         (only-in :tao3k/yuanxu/ops/func run-script)
+        (only-in :tao3k/yuanxu/module-system/building/products static-product-path)
         (only-in :tao3k/yuanxu/module-system/source/admission module-source-read)
         (only-in :tao3k/yuanxu/observability/testing-script make-compiler-progress-reader TestingScript.))
 (export selected-source-view-lifecycle-test)
@@ -47,8 +48,7 @@
 (def producer "selected-view-producer/value")
 (def consumer "selected-view-consumer/main")
 (def (marker lib identity)
-  (path-expand (string-append "static/" (if (equal? identity producer)
-                                         "selected-view-producer__value" "selected-view-consumer__main") ".scm") lib))
+  (static-product-path (string->symbol identity) lib))
 (def selected-source-view-lifecycle-test
   (test-suite "Production selected-source input retry and reuse"
     (test-case "equal-mtime byte changes, interrupted retry and selection isolation"

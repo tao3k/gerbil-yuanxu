@@ -4,8 +4,8 @@
 ;;; Gerbil limitation controls: a source path is not an independent target identity.
 (import :std/test
         (only-in :std/make make make-clean)
-        (only-in "../dev/gerbil/clean-outputs.ss" clean-selected-outputs!)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :tao3k/yuanxu/module-system/building/products clean-selected-outputs!)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :std/io/tempfile call-with-temporary-directory))
 (export module-source-location-test)
 (def (write-source path text)
@@ -42,8 +42,8 @@
 (def (missing-probe? thunk)
   (with-catch
     (lambda (exception)
-      (if (pregexp-match "probe\\.ss"
-            (call-with-output-string (lambda (out) (display-exception exception out)))) #t #f))
+      (rx-match? (compile-rx "probe\\.ss")
+        (call-with-output-string (lambda (out) (display-exception exception out)))))
     (lambda () (thunk) #f)))
 (def (with-cross-package-view test)
   (call-with-temporary-directory "cross-package-view"

@@ -4,10 +4,11 @@
 
 ;;; Boundary: resolves feature-profile selections into deterministic feature sets.
 ;;; Invariant: dependency closure cannot introduce an undeclared feature identity.
-(import (runtime: :clan/poo/object)
-        (prefix-in :clan/poo/generalized-graph graph.)
-        (prefix-in :clan/poo/strong-components scc.)
-        (only-in :clan/poo/dependency-analysis Computation.)
+(import (only-in :gerbil/runtime/hash Table)
+        (runtime: :clan/poo/object)
+        (prefix-in :clan/poo/graph/schedule graph.)
+        (prefix-in :clan/poo/graph/scc scc.)
+        (only-in :clan/poo/graph/computation Computation.)
         (only-in :tao3k/yuanxu/module-system/source/observations module-source-measure-operation)
         :tao3k/yuanxu/module-system/feature/model
         :tao3k/yuanxu/utilities/functional)
@@ -15,13 +16,16 @@
 (export resolve-feature-profile schedule-core-rows)
 
 (def (selection-id selection)
-  (.ref selection 'feature-id))
+  (using (selection :~ object?)
+    (.ref selection 'feature-id)))
 
 (def (selection-descriptor selection)
-  (.ref selection 'descriptor))
+  (using (selection :~ object?)
+    (.ref selection 'descriptor)))
 
 (def (index-feature-selections selections)
-  (def index (make-hash-table-eq))
+  (using (selections : :list)
+    (def index (make-hash-table-eq))
   (def keys '())
   (def diagnostics '())
   (for-each
@@ -33,9 +37,9 @@
             (hash-put! index id selection)
             (set! keys (cons id keys))))))
     selections)
-  (values index (reverse keys) (reverse diagnostics)))
+  (values index (reverse keys) (reverse diagnostics))))
 
-(def (missing-dependency-diagnostics selections index)
+(def (missing-dependency-diagnostics (selections : :list) (index :- (Table :t :t)))
   (foldr
    (lambda (selection diagnostics)
      (let* ((descriptor (selection-descriptor selection))
@@ -51,7 +55,7 @@
    '()
    selections))
 
-(def (conflict-diagnostics selections index)
+(def (conflict-diagnostics (selections : :list) (index :- (Table :t :t)))
   (foldr
    (lambda (selection diagnostics)
      (let* ((descriptor (selection-descriptor selection))
@@ -67,7 +71,7 @@
    '()
    selections))
 
-(def (selected-dependencies descriptor index)
+(def (selected-dependencies (descriptor :~ object?) (index :- (Table :t :t)))
   (append
    (filter-map
     (lambda (required-id)
@@ -79,7 +83,8 @@
     (.ref descriptor 'optional-requires))))
 
 (def (schedule-feature-ids keys codes)
-  (def scheduled
+  (using ((keys : :list) (codes : :list))
+    (def scheduled
     (with-catch
       (lambda (cause)
         (if (and (graph.failure? cause) (eq? (graph.failure-kind cause) 'cycle))
@@ -99,12 +104,13 @@
             (let (key (car group))
               (and (or (pair? (cdr group)) (memq key ((scc.partition-reads partition) key)))
                    (feature-diagnostic 'dependency-cycle key key group))))
-          (scc.partition-groups partition))))))
+          (scc.partition-groups partition)))))))
 
 (def (dependency-code key reads)
-  (and (pair? reads) (cons key (.cc Computation. reads: reads))))
+  (using (reads : :list)
+    (and (pair? reads) (cons key (.cc Computation. reads: reads)))))
 
-(def (topological-feature-selections keys index)
+(def (topological-feature-selections (keys : :list) (index :- (Table :t :t)))
   (def codes
     (filter-map
       (lambda (key)
@@ -113,13 +119,13 @@
   (let-values (((ordered diagnostics) (schedule-feature-ids keys codes)))
     (values (map (cut hash-ref index <>) ordered) diagnostics)))
 
-(def (schedule-core-rows rows)
+(def (schedule-core-rows (rows : :list))
   ;; The admitted owner closure supplies distinct keys and all required owners.
   ;; Core has no optional edges or conflicts.
   (schedule-feature-ids (map car rows)
     (filter-map (lambda (row) (dependency-code (car row) (cdr row))) rows)))
 
-(def (resolve-feature-profile profile)
+(def (resolve-feature-profile (profile :~ object?))
   (let ((selections (.ref profile 'selections)))
     (let-values (((index keys duplicate-diagnostics)
                   (index-feature-selections selections)))

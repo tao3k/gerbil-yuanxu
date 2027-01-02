@@ -1,9 +1,14 @@
+:PROPERTIES:
+:OWNER_REPO: gebril-yuanxu
+:DOC_KIND: index
+:END:
 # SPDX-FileCopyrightText: 2026 tao3k team and Contributors
 # SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 
 #+title: Core Module System Design
 #+date: [2026-10-16]
-#+property: STATUS design-only-no-runtime-or-loader-change
+#+PROPERTY: STATUS draft
+#+PROPERTY: STATUS_NOTE design-only-no-runtime-or-loader-change
 
 * Research and architecture documentation
 
@@ -22,7 +27,8 @@ changed by these documents. Existing Core mechanism owners remain where they are
 
 | Design | Owner |
 |--------+-------|
-| Standard published Module source roles | [[file:01-source-roles.org][Source-role Contract and assembly boundary]] |
+| **Module Planes, Controlled Core Extension & Toggleable Sub-Modules** | [[file:../feature/design/README.org][module-system/feature/design/README.org]] |
+| Standard published Module source roles | [[file:01-source-roles.org][Source-role router -> module-system/feature/design]] |
 | Directory snapshots and runtime lazy namespace | [[file:02-directory-sources.org][Directory Contract and projection design code]] |
 | interface publication, init selection and Module/Feature boundary | [[file:03-publication-selection.org][Publication and selection protocol]] |
 | Core/product namespaces and generic build ownership | [[file:05-namespace-and-build-ownership.org][Current names, target package and migration boundary]] |

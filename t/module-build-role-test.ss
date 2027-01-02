@@ -2,9 +2,9 @@
 ;;; SPDX-FileCopyrightText: 2026 tao3k team and Contributors
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 (import :std/test :clan/poo/object
-        (only-in :clan/poo/slot-observation call-with-slot-read-observer)
+        (only-in :clan/poo/object/slot-observation call-with-slot-read-observer)
         (only-in :std/io/tempfile call-with-temporary-directory)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :std/make make)
         (only-in :gerbil/runtime/loader load-path set-load-path! add-load-path! load-module)
         (only-in :gerbil/expander core-read-module core-import-module import-module eval-syntax module-context-path expander-context-id
@@ -18,7 +18,7 @@
         (only-in :tao3k/yuanxu/module-system/source/admission module-source-read module-source-type
                  call-with-module-source-operation-measurement call-with-module-source-read-cache
                  call-with-module-source-callback current-module-source-observer)
-        (only-in :tao3k/yuanxu/module-system/building/configuration-source yuanxu-configuration-source))
+        (only-in :tao3k/yuanxu/module-system/source/configuration-source yuanxu-configuration-source))
 (import (only-in :tao3k/yuanxu/module-system/building/build-projection yuanxu-project-source-spec)
         (only-in :tao3k/yuanxu/module-system/building/artifacts current-build-output-directory))
 (export module-build-role-test module-build-import-inference-test)
@@ -29,7 +29,7 @@
 (def (rejects? text thunk)
   (with-catch (lambda (e)
                 (def message (call-with-output-string (cut display-exception e <>)))
-                (def matched? (and (pregexp-match text message) #t))
+                (def matched? (rx-match? (compile-rx text) message))
                 (unless matched? (display "UNEXPECTED-REJECTION ") (display message) (force-output))
                 matched?)
     (lambda () (thunk) #f)))
@@ -561,7 +561,7 @@
             (def next (path-expand (string-append "modules/app/" name) root))
             (for-each (lambda (role)
               (write-source (path-expand role next) (module-source-read (path-expand role owner))))
-              '("types.ss" "objects.ss" "config.ss"))
+              '("types.ss" "objects.ss" "config.ss" "build.ss"))
             (write-source (path-expand "interface.ss" next)
               (string-append "(.def Example identity: 'app/" name
                 " core: (.o scope-contract: Scope exports: (.o config: Config)) features: (.o))")))
@@ -1060,9 +1060,7 @@
         (lambda (root)
           (def marker (path-expand "config-demanded" root))
           (def owner (fixture root "(.def Build defbuild-script: (.o spec: '()))"))
-          ;; This Case concerns inert runtime roles. The existing Cases below
-          ;; separately cover operational Build's declared role dependencies.
-          (delete-file (path-expand "build.ss" owner))
+          ;; Keep the required declarative build.ss role; this Case concerns inert runtime roles.
           (write-source (path-expand "interface.ss" owner)
             "(.def Example identity: 'app/example core: (.o scope-contract: Scope exports: (.o config: Config)) features: (.o))")
           (write-source (path-expand "build.ss" root) "(void)")
@@ -1189,19 +1187,18 @@
           (let (view (yuanxu-load-modules (path-expand "init.ss" root)))
             (assert 'root-reentry-denied
               (rejects? "cannot reload the root" (lambda () (.get view build-graph))))))))
-    (yuanxu-test-case "Absent Build role is observed and cannot be added to an old generation"
+    (yuanxu-test-case "Absent Build role is refused fail-closed by hard module contract"
       (call-with-temporary-directory "module-build-absence"
         (lambda (root)
           (let (owner (fixture root "(.def Build defbuild-script: (.o spec: '()))"))
             (delete-file (path-expand "build.ss" owner))
             (write-source (path-expand "interface.ss" owner)
               "(.def Example identity: 'app/example core: (.o scope-contract: Scope exports: (.o config: Config)) features: (.o))")
-            (let (view (yuanxu-load-modules (path-expand "init.ss" root)))
-              (.get view build-graph)
-              (write-source (path-expand "build.ss" owner) "(.def Build defbuild-script: (.o spec: '()))")
-              (assert 'new-build-role-invalidates-old-generation
-                (rejects? "stale prepared Module publication"
-                (lambda () ((.get view admit-current))))))))))
+            (assert 'missing-build-role-refused
+              (rejects? "module role must be a regular file"
+                (lambda ()
+                  (let (view (yuanxu-load-modules (path-expand "init.ss" root)))
+                    (.get view build-graph)))))))))
     (yuanxu-test-case "Build imports cannot escape to the root init source"
       (call-with-temporary-directory "module-build-import"
         (lambda (root)
@@ -1214,11 +1211,10 @@
 
 (def module-build-import-inference-test
   (test-suite "Module build derives ordinary sources from imports"
-    (yuanxu-test-case "Module imports produce its spec without a Build inventory"
+    (yuanxu-test-case "Module imports produce its spec with required Build role"
       (call-with-temporary-directory "module-import-build-graph"
         (lambda (root)
           (def owner (fixture root "(.def Build defbuild-script: (.o spec: '()))"))
-          (delete-file (path-expand "build.ss" owner))
           (write-source (path-expand "init.ss" root)
             "(import :tao3k/yuanxu/module-system/selection/init-syntax) (yuanxu! :test-dir \"./t\" source: \"./modules\" mode: explicit :app (example))")
           (write-source (path-expand "interface.ss" owner)
@@ -1237,6 +1233,6 @@
                 (length (filter (lambda (target)
                                   (equal? (if (string? target) target (cadr target)) name)) spec)) 1))
             '("modules/app/example/objects" "modules/app/example/helper" "modules/app/example/leaf"))
-          (check-equal? (file-exists? (path-expand "build.ss" owner)) #f)
+          (check-equal? (file-exists? (path-expand "build.ss" owner)) #t)
           (check-equal? (eq? spec (.get exports std-make-spec)) #t))))
     ))

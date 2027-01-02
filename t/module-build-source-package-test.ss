@@ -30,7 +30,7 @@
     (test-suite "Build-owned source package registration"
       (test-case "wrong package refuses registration without changing search order"
         (check-equal? (.get resource cold) #t)
-        (check-equal? (file-exists? (path-expand "lib/tao3k/yuanxu" (.get resource state))) #f)
+        (check-equal? (file-exists? (path-expand "tao3k/yuanxu" (path-expand "lib" (.get resource state)))) #f)
         (parameterize ((current-expander-context (make-top-context)))
           (eval-syntax '(import :gerbil/core))
           (eval-syntax '(import (only-in :clan/poo/object .get .cc)))

@@ -12,7 +12,7 @@ runs:
       shell: bash
       run: |
         missing=()
-        for package in gcc g++ make ca-certificates git jq libsqlite3-dev libssl-dev openssl pkg-config sqlite3 zlib1g-dev; do
+        for package in clang-19 gcc g++ make ca-certificates git jq libsqlite3-dev libssl-dev openssl pkg-config sqlite3 zlib1g-dev; do
           if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -qx 'install ok installed'; then
             missing+=("$package")
           fi
@@ -21,6 +21,9 @@ runs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends "${missing[@]}"
         fi
+        cc_bin="$(command -v clang-19)"
+        cxx_bin="$(command -v clang++-19)"
+        printf '%s\n' "CC=$cc_bin" "CXX=$cxx_bin" "GERBIL_GCC=$cc_bin" >> "$GITHUB_ENV"
     - name: Install macOS dependencies
       if: runner.os == 'macOS'
       env:
@@ -57,22 +60,18 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        revision=2591dcd9b7c6d2c4e9dd8611a17c5b1a5d82bbdb
+        revision=0b663bdc02d6585dab1446925cdf891dd5ff9706
         # The toolchain must stay outside the package source snapshot.
         release_root="${RUNNER_TEMP:?}/gerbil-release/v0.19-${revision:0:7}"
 
         case "$(uname -s)-$(uname -m)" in
           Linux-x86_64)
-            release_os=linux
-            release_arch=x86_64
-            tag="gerbil-v0.19-$revision-linux-x86_64-portable-full-single-host-unlimited-patcha379bb244bfa"
-            sha256=3b345b1af68dfbbc0e73bae64941e4c8910d0ca192d81432ce699c5af385b565
+            tag="gerbil-v0.19-$revision-linux-x86_64-clang19-x86_64-portable-preserve-none-smp-multiple-threaded-vms-patch20597830c1c0-build1beeff735b1a"
+            sha256=0f1f273eb696ba044e61ef3631adb280e7149e6bd0bf8faa8ee573615add815c
             ;;
           Darwin-arm64)
-            release_os=darwin
-            release_arch=aarch64
-            tag="gerbil-v0.19-$revision-darwin-aarch64-gcc16-arm64-single-host-unlimited-patch4167edcd1c36"
-            sha256=5b3ff114b64ef2217fbfae9f608100e4508fdaf4579d2b8346bdbe7cc0aea641
+            tag="gerbil-v0.19-$revision-darwin-aarch64-gcc16-arm64-aot-tools-preserve-none-smp-multiple-threaded-vms-patch20597830c1c0-build81bc43ebdd4f"
+            sha256=7cab973fb4a7c081ef1f7548fad685fcbd818e6c7a5d988b32c6979f26b789e4
             ;;
           *)
             printf 'unsupported Gerbil release host: %s-%s\n' "$(uname -s)" "$(uname -m)" >&2
@@ -88,12 +87,6 @@ runs:
         echo "$sha256  $download" | shasum -a 256 --check
         echo "archive-sha256=$sha256" >> "$GITHUB_OUTPUT"
         tar -xzf "$download" -C "$release_root" --strip-components=1
-
-        jq -e --arg revision "$revision" --arg os "$release_os" --arg arch "$release_arch" \
-          '.schema == "gerbil-bazel.toolchain-release.v1" and
-           .upstreamRevision == $revision and
-           .platform.os == $os and .platform.arch == $arch' \
-          "$release_root/gerbil-toolchain-release.json" >/dev/null
 
         source "$release_root/activate"
         echo "$GERBIL_PREFIX/bin" >> "${GITHUB_PATH:?}"

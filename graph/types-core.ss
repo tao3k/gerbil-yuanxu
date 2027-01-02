@@ -31,36 +31,34 @@
 (def +yuanxu-graph-loop-analysis-prototype-kind+
   'yuanxu.graph.loop-analysis.prototype)
 
-(def (yuanxu-graph-alist? value)
-  (and (list? value)
-       (andmap pair? value)))
+(def (yuanxu-graph-alist? value) => :boolean
+  (if (and (list? value)
+           (andmap pair? value))
+    #t #f))
 
-(def (yuanxu-graph-list-of? predicate values)
-  (and (list? values)
-       (andmap predicate values)))
+(def (yuanxu-graph-list-of? (predicate : :procedure) values) => :boolean
+  (if (and (list? values)
+           (andmap predicate values))
+    #t #f))
 
 ;; : YuanxuGraphNodePrototype
 (def graph-node
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-node-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.node.v1)
-    (cons 'id #f)
-    (cons 'payload #f)
-    (cons 'metadata '())
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-node-prototype-kind+)
+      (schema := 'yuanxu.graph.node.v1)
+      (id := #f)
+      (payload := #f)
+      (metadata := '())
+      (runtime-executed := #f)))
 
 ;; : YuanxuGraphEdgePrototype
 (def graph-edge
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-edge-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.edge.v1)
-    (cons 'from #f)
-    (cons 'to #f)
-    (cons 'edge-kind 'dependency)
-    (cons 'metadata '())
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-edge-prototype-kind+)
+      (schema := 'yuanxu.graph.edge.v1)
+      (from := #f)
+      (to := #f)
+      (edge-kind := 'dependency)
+      (metadata := '())
+      (runtime-executed := #f)))
 
 ;; : YuanxuGraphPrototype
 (def (yuanxu-graph-declaration-values declarations)
@@ -88,63 +86,57 @@
 
 ;; : YuanxuGraphAnalysisPrototype
 (def graph-analysis
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-analysis-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.analysis.v1)
-    (cons 'graph-id #f)
-    (cons 'node-count 0)
-    (cons 'edge-count 0)
-    (cons 'root-ids '())
-    (cons 'terminal-ids '())
-    (cons 'reachable-ids '())
-    (cons 'dependency-cone '())
-    (cons 'topological-order #f)
-    (cons 'cycle-path #f)
-    (cons 'acyclic? #t)
-    (cons 'diagnostics '())
-    (cons 'metadata '())
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-analysis-prototype-kind+)
+      (schema := 'yuanxu.graph.analysis.v1)
+      (graph-id := #f)
+      (node-count := 0)
+      (edge-count := 0)
+      (root-ids := '())
+      (terminal-ids := '())
+      (reachable-ids := '())
+      (dependency-cone := '())
+      (topological-order := #f)
+      (cycle-path := #f)
+      (acyclic? := #t)
+      (diagnostics := '())
+      (metadata := '())
+      (runtime-executed := #f)))
 
 ;; : YuanxuGraphLoopAnalysisPrototype
 (def graph-loop-analysis
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-loop-analysis-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.loop-analysis.v1)
-    (cons 'graph-id #f)
-    (cons 'component-count 0)
-    (cons 'cyclic-component-count 0)
-    (cons 'components '())
-    (cons 'cyclic-components '())
-    (cons 'condensation-edges '())
-    (cons 'diagnostics '())
-    (cons 'metadata '())
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-loop-analysis-prototype-kind+)
+      (schema := 'yuanxu.graph.loop-analysis.v1)
+      (graph-id := #f)
+      (component-count := 0)
+      (cyclic-component-count := 0)
+      (components := '())
+      (cyclic-components := '())
+      (condensation-edges := '())
+      (diagnostics := '())
+      (metadata := '())
+      (runtime-executed := #f)))
 
-;; : (-> Object Boolean)
-(def (yuanxu-graph-id? value)
-  (or (symbol? value)
-      (string? value)
-      (number? value)
-      (pair? value)))
+(def (yuanxu-graph-id? value) => :boolean
+  (if (or (symbol? value)
+          (string? value)
+          (number? value)
+          (pair? value))
+    #t #f))
 
-;; : (-> String Boolean Object Object)
-(def (yuanxu-graph-require message ok? value)
+(def (yuanxu-graph-require (message : :string) ok? value)
   (if ok?
     value
     (error message value)))
 
-;; : (-> (-> Object Boolean) List Boolean)
-(def (yuanxu-graph-every? predicate values)
-  (cond
-   ((null? values) #t)
-   ((predicate (car values))
-    (yuanxu-graph-every? predicate (cdr values)))
-   (else #f)))
+(def (yuanxu-graph-every? (predicate : :procedure) (values : :list)) => :boolean
+  (let loop ((values values))
+    (cond
+     ((null? values) #t)
+     ((predicate (car values))
+      (loop (cdr values)))
+     (else #f))))
 
-;; : (-> Object Boolean)
-(def (yuanxu-graph-metadata? value)
+(def (yuanxu-graph-metadata? value) => :boolean
   (yuanxu-graph-alist? value))
 
 ;; : (-> Object [Object] [Alist] YuanxuGraphNode)
@@ -159,37 +151,32 @@
                            (null? (cdr maybe-payload+metadata)))
                      '()
                      (cadr maybe-payload+metadata))))
-    ;; Fix the ordinary POO slot layout at expansion instead of rebuilding a
-    ;; runtime alist. Distinct lexical names preserve native receiver binding.
-    (let ((payload-value payload) (metadata-value metadata))
-      (.o kind: +yuanxu-graph-node-prototype-kind+
-          schema: 'yuanxu.graph.node.v1
-          id: id-value
-          payload: payload-value
-          metadata: metadata-value
-          runtime-executed: #f))))
+    ;; Fix the ordinary POO slot layout at expansion with constant slots
+    ;; instead of allocating per-node closures or runtime alists.
+    (.o (kind := +yuanxu-graph-node-prototype-kind+)
+        (schema := 'yuanxu.graph.node.v1)
+        (id := id-value)
+        (payload := payload)
+        (metadata := metadata)
+        (runtime-executed := #f))))
 
-;; : (-> Object Boolean)
-(def (yuanxu-graph-node? value)
-  (and (object? value)
-       (.slot? value 'kind)
-       (eq? (.ref value 'kind)
-            +yuanxu-graph-node-prototype-kind+)))
+(def (yuanxu-graph-node? value) => :boolean
+  (if (and (object? value)
+           (.slot? value 'kind)
+           (eq? (.ref value 'kind)
+                +yuanxu-graph-node-prototype-kind+))
+    #t #f))
 
-;; : (-> Object Boolean)
-(def (yuanxu-graph-node-list? value)
+(def (yuanxu-graph-node-list? value) => :boolean
   (yuanxu-graph-list-of? yuanxu-graph-node? value))
 
-;; : (-> YuanxuGraphNode Object)
-(def (yuanxu-graph-node-id node)
+(def (yuanxu-graph-node-id (node :~ yuanxu-graph-node?))
   (.ref node 'id))
 
-;; : (-> YuanxuGraphNode Object)
-(def (yuanxu-graph-node-payload node)
+(def (yuanxu-graph-node-payload (node :~ yuanxu-graph-node?))
   (.ref node 'payload))
 
-;; : (-> YuanxuGraphNode [Alist])
-(def (yuanxu-graph-node-metadata node)
+(def (yuanxu-graph-node-metadata (node :~ yuanxu-graph-node?))
   (.ref node 'metadata))
 
 ;; : (-> YuanxuGraphNode Alist)
@@ -231,40 +218,34 @@
     (yuanxu-graph-require "graph edge kind must be a symbol"
                             (symbol? edge-kind)
                             edge-kind)
-    (let ((kind-value edge-kind) (metadata-value metadata))
-      (.o kind: +yuanxu-graph-edge-prototype-kind+
-          schema: 'yuanxu.graph.edge.v1
-          from: from-value
-          to: to-value
-          edge-kind: kind-value
-          metadata: metadata-value
-          runtime-executed: #f))))
+    (.o (kind := +yuanxu-graph-edge-prototype-kind+)
+        (schema := 'yuanxu.graph.edge.v1)
+        (from := from-value)
+        (to := to-value)
+        (edge-kind := edge-kind)
+        (metadata := metadata)
+        (runtime-executed := #f))))
 
-;; : (-> Object Boolean)
-(def (yuanxu-graph-edge? value)
-  (and (object? value)
-       (.slot? value 'kind)
-       (eq? (.ref value 'kind)
-            +yuanxu-graph-edge-prototype-kind+)))
+(def (yuanxu-graph-edge? value) => :boolean
+  (if (and (object? value)
+           (.slot? value 'kind)
+           (eq? (.ref value 'kind)
+                +yuanxu-graph-edge-prototype-kind+))
+    #t #f))
 
-;; : (-> Object Boolean)
-(def (yuanxu-graph-edge-list? value)
+(def (yuanxu-graph-edge-list? value) => :boolean
   (yuanxu-graph-list-of? yuanxu-graph-edge? value))
 
-;; : (-> YuanxuGraphEdge Object)
-(def (yuanxu-graph-edge-from edge)
+(def (yuanxu-graph-edge-from (edge :~ yuanxu-graph-edge?))
   (.ref edge 'from))
 
-;; : (-> YuanxuGraphEdge Object)
-(def (yuanxu-graph-edge-to edge)
+(def (yuanxu-graph-edge-to (edge :~ yuanxu-graph-edge?))
   (.ref edge 'to))
 
-;; : (-> YuanxuGraphEdge Symbol)
-(def (yuanxu-graph-edge-kind edge)
+(def (yuanxu-graph-edge-kind (edge :~ yuanxu-graph-edge?))
   (.ref edge 'edge-kind))
 
-;; : (-> YuanxuGraphEdge [Alist])
-(def (yuanxu-graph-edge-metadata edge)
+(def (yuanxu-graph-edge-metadata (edge :~ yuanxu-graph-edge?))
   (.ref edge 'metadata))
 
 ;; : (-> YuanxuGraphEdge Alist)
@@ -289,6 +270,17 @@
   (projector yuanxu-graph-edge->alist)
   (error-message "graph edge projection requires a list"))
 
+;; Internal constructor for graph-module callers whose `graph-id`, `nodes`, and
+;; `edges` were already constructed by `yuanxu-graph-node` / `yuanxu-graph-edge`
+;; or retained verbatim from a validated `yuanxu-graph`. Avoids cold-instantiating
+;; newly built POO nodes/edges solely to re-check their `kind` slot.
+(def (yuanxu-graph/checked graph-id (nodes : :list) (edges : :list) metadata-value)
+  (.o (:: self graph)
+      (graph-id := graph-id)
+      (nodes := nodes)
+      (edges := edges)
+      (metadata := metadata-value)))
+
 ;; : (-> Object [YuanxuGraphNode] [YuanxuGraphEdge] [Alist] YuanxuGraph)
 (def (yuanxu-graph graph-id nodes edges . maybe-metadata)
   (yuanxu-graph-require "graph id must be a stable id"
@@ -302,35 +294,29 @@
                           (yuanxu-graph-every? yuanxu-graph-edge?
                                                  edges)
                           edges)
-  (.cc graph
-       graph-id: graph-id
-       nodes: nodes
-       edges: edges
-       metadata: (if (null? maybe-metadata)
-                   '()
-                   (car maybe-metadata))))
+  (yuanxu-graph/checked
+   graph-id
+   nodes
+   edges
+   (if (null? maybe-metadata) '() (car maybe-metadata))))
 
-;; : (-> Object Boolean)
-(def (yuanxu-graph? value)
-  (and (object? value)
-       (.slot? value 'kind)
-       (eq? (.ref value 'kind)
-            +yuanxu-graph-prototype-kind+)))
+(def (yuanxu-graph? value) => :boolean
+  (if (and (object? value)
+           (.slot? value 'kind)
+           (eq? (.ref value 'kind)
+                +yuanxu-graph-prototype-kind+))
+    #t #f))
 
-;; : (-> YuanxuGraph Object)
-(def (yuanxu-graph-id graph-value)
+(def (yuanxu-graph-id (graph-value :~ yuanxu-graph?))
   (.ref graph-value 'graph-id))
 
-;; : (-> YuanxuGraph [YuanxuGraphNode])
-(def (yuanxu-graph-nodes graph-value)
+(def (yuanxu-graph-nodes (graph-value :~ yuanxu-graph?))
   (.ref graph-value 'nodes))
 
-;; : (-> YuanxuGraph [YuanxuGraphEdge])
-(def (yuanxu-graph-edges graph-value)
+(def (yuanxu-graph-edges (graph-value :~ yuanxu-graph?))
   (.ref graph-value 'edges))
 
-;; : (-> YuanxuGraph [Alist])
-(def (yuanxu-graph-metadata graph-value)
+(def (yuanxu-graph-metadata (graph-value :~ yuanxu-graph?))
   (.ref graph-value 'metadata))
 
 ;; : (-> YuanxuGraph Alist)
@@ -351,52 +337,45 @@
            (metadata (.ref checked-graph 'metadata))
            (runtime-executed (.ref checked-graph 'runtime-executed)))))
 
-;; : (-> Object Nat Nat [Object] [Object] [Object] [Object] MaybeList MaybeList [Alist] [Alist] YuanxuGraphAnalysis)
 (def (yuanxu-graph-analysis graph-id
-                              node-count
-                              edge-count
-                              root-ids
-                              terminal-ids
-                              reachable-ids
-                              dependency-cone
+                              (node-count : :integer)
+                              (edge-count : :integer)
+                              (root-ids : :list)
+                              (terminal-ids : :list)
+                              (reachable-ids : :list)
+                              (dependency-cone : :list)
                               topological-order
                               cycle-path
-                              diagnostics
+                              (diagnostics : :list)
                               . maybe-metadata)
   (yuanxu-graph-require "graph analysis id must be a stable id"
                           (yuanxu-graph-id? graph-id)
                           graph-id)
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-analysis-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.analysis.v1)
-    (cons 'graph-id graph-id)
-    (cons 'node-count node-count)
-    (cons 'edge-count edge-count)
-    (cons 'root-ids root-ids)
-    (cons 'terminal-ids terminal-ids)
-    (cons 'reachable-ids reachable-ids)
-    (cons 'dependency-cone dependency-cone)
-    (cons 'topological-order topological-order)
-    (cons 'cycle-path cycle-path)
-    (cons 'acyclic? (not cycle-path))
-    (cons 'diagnostics diagnostics)
-    (cons 'metadata (if (null? maybe-metadata)
-                      '()
-                      (car maybe-metadata)))
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-analysis-prototype-kind+)
+      (schema := 'yuanxu.graph.analysis.v1)
+      (graph-id := graph-id)
+      (node-count := node-count)
+      (edge-count := edge-count)
+      (root-ids := root-ids)
+      (terminal-ids := terminal-ids)
+      (reachable-ids := reachable-ids)
+      (dependency-cone := dependency-cone)
+      (topological-order := topological-order)
+      (cycle-path := cycle-path)
+      (acyclic? := (not cycle-path))
+      (diagnostics := diagnostics)
+      (metadata := (if (null? maybe-metadata) '() (car maybe-metadata)))
+      (runtime-executed := #f)))
 
-;; : (-> Object Boolean)
-(def (yuanxu-graph-analysis? value)
-  (and (object? value)
-       (.slot? value 'kind)
-       (eq? (.ref value 'kind)
-            +yuanxu-graph-analysis-prototype-kind+)))
+(def (yuanxu-graph-analysis? value) => :boolean
+  (if (and (object? value)
+           (.slot? value 'kind)
+           (eq? (.ref value 'kind)
+                +yuanxu-graph-analysis-prototype-kind+))
+    #t #f))
 
-;; : (-> Object [[Object]] [[Object]] [[Number Number]] [Alist]
-;;       [Alist] YuanxuGraphLoopAnalysis)
 (def (yuanxu-graph-loop-analysis
-      graph-id components cyclic-components condensation-edges diagnostics
+      graph-id components cyclic-components condensation-edges (diagnostics : :list)
       . maybe-metadata)
   (yuanxu-graph-require
    "graph loop analysis id must be a stable id"
@@ -414,26 +393,24 @@
    "graph loop analysis condensation edges must be a list"
    (list? condensation-edges)
    condensation-edges)
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-loop-analysis-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.loop-analysis.v1)
-    (cons 'graph-id graph-id)
-    (cons 'component-count (length components))
-    (cons 'cyclic-component-count (length cyclic-components))
-    (cons 'components components)
-    (cons 'cyclic-components cyclic-components)
-    (cons 'condensation-edges condensation-edges)
-    (cons 'diagnostics diagnostics)
-    (cons 'metadata (if (null? maybe-metadata) '() (car maybe-metadata)))
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-loop-analysis-prototype-kind+)
+      (schema := 'yuanxu.graph.loop-analysis.v1)
+      (graph-id := graph-id)
+      (component-count := (length components))
+      (cyclic-component-count := (length cyclic-components))
+      (components := components)
+      (cyclic-components := cyclic-components)
+      (condensation-edges := condensation-edges)
+      (diagnostics := diagnostics)
+      (metadata := (if (null? maybe-metadata) '() (car maybe-metadata)))
+      (runtime-executed := #f)))
 
-;; : (-> Object Boolean)
-(def (yuanxu-graph-loop-analysis? value)
-  (and (object? value)
-       (.slot? value 'kind)
-       (eq? (.ref value 'kind)
-            +yuanxu-graph-loop-analysis-prototype-kind+)))
+(def (yuanxu-graph-loop-analysis? value) => :boolean
+  (if (and (object? value)
+           (.slot? value 'kind)
+           (eq? (.ref value 'kind)
+                +yuanxu-graph-loop-analysis-prototype-kind+))
+    #t #f))
 
 ;; : (-> YuanxuGraphLoopAnalysis Alist)
 (defpoo-final-projection yuanxu-graph-loop-analysis->alist
@@ -458,14 +435,13 @@
     (metadata (.ref checked-analysis 'metadata))
     (runtime-executed (.ref checked-analysis 'runtime-executed)))))
 
-;; : (-> Object Boolean)
-(def (yuanxu-graph-analysis-id-list? value)
-  (list? value))
+(def (yuanxu-graph-analysis-id-list? value) => :boolean
+  (if (list? value) #t #f))
 
-;; : (-> Object Boolean)
-(def (yuanxu-graph-analysis-maybe-list? value)
-  (or (not value)
-      (list? value)))
+(def (yuanxu-graph-analysis-maybe-list? value) => :boolean
+  (if (or (not value)
+          (list? value))
+    #t #f))
 
 ;; : (-> YuanxuGraphAnalysis Alist)
 (defpoo-final-projection

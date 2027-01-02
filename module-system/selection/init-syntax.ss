@@ -4,7 +4,7 @@ prelude: :gerbil/core
 (import (for-syntax :gerbil/expander))
 (export yuanxu! yuanxu-build-autoloads)
 (defsyntax (yuanxu! stx)
-  (with-syntax ((dispatch (genident 'yuanxu-declaration))
+  (with-syntax ((dispatch (genident 'yuanxu-declaration (stx-car stx)))
                 (implementation-name (datum->syntax (stx-car stx) 'expand-yuanxu-declaration))
                 (original stx))
     #'(begin
@@ -14,7 +14,7 @@ prelude: :gerbil/core
         (dispatch original))))
 
 (defsyntax (yuanxu-build-autoloads stx)
-  (with-syntax ((dispatch (genident 'yuanxu-autoload-declaration))
+  (with-syntax ((dispatch (genident 'yuanxu-autoload-declaration (stx-car stx)))
                 (implementation (datum->syntax (stx-car stx) 'expand-build-autoloads))
                 (original stx))
     #'(begin

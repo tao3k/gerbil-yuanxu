@@ -1,0 +1,170 @@
+:PROPERTIES:
+:ID: yuanxu:module-system:feature:gerbil-integration
+:CUSTOM_ID: gerbil-integration
+:OWNER_REPO: gebril-yuanxu
+:DOC_KIND: architecture
+:CATEGORY: module-system.gerbil
+:STATUS: active
+:END:
+# SPDX-FileCopyrightText: 2026 tao3k team and Contributors
+#
+# SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
+
+#+TITLE: Deep Gerbil Integration: Interfaces, Templates, FFI Isolation & Execution Topology
+#+STARTUP: overview indent align
+#+PROPERTY: header-args:scheme :exports code :eval no
+
+* Empirical Motivation (Real-Project Audit)                         :invariant:
+:PROPERTIES:
+:CUSTOM_ID: empirical-findings
+:STATUS: active
+:END:
+
+Auditing real downstream reasoning engines and multi-agent module repositories
+exposes four recurring architectural bottlenecks that native Gerbil mechanisms
+eliminate cleanly:
+
+#+CAPTION: Empirical bottlenecks observed in production repositories and their Gerbil-native resolutions
+#+NAME: tbl-empirical-upgrades
+| Observed Bottleneck | Root Cause | Native Gerbil + Yuanxu Resolution |
+|---------------------+------------+-----------------------------------|
+| 80+ files of =object<-alist= & flat =CoreAPI=/=RulesAPI= POO function bags | Using POO objects to transport plain functions & backend vtables | Static functions -> Plane A =prefix-out= facade; multi-backend polymorphism -> native Gerbil =(interface ...)= + =(InterfaceType ...)= contract in =extension-points:= |
+| Core =build.ss= hardcoding Feature C-FFI targets (e.g. =features/nono/_nono=, =libascent=) | Features lacked first-class declarative =build.ss= isolation | Feature-owned =features/<flag>/build.ss=; withdrawing =-<flag>= eliminates C compilation, header prerequisites, and shared-library links |
+| Per-module copy-pasted =*Receipt= structs & untyped hash tables | Lack of nominal parameterized containers across modules | Gerbil =deftemplate= / =definstance= (=ReceiptOf=, =BackendTable=) with =:>= factory selection and automatic dotted access inference |
+| Imperative =.prepare= shell hooks mutating compiler env vars | Build flags coupled to imperative scripts instead of Profiles | Declarative =assembly:= Profile options keyed cleanly into =std/make= CAS |
+
+* Rule 1: Native =interface= × POO =InterfaceType= for Multi-Backend Features :plane_a:plane_b:
+:PROPERTIES:
+:CUSTOM_ID: interface-bridge-rule
+:PLANE: both
+:POLICY: union
+:ENFORCED_BY: module-system/feature/extension.ss
+:STATUS: active
+:END:
+
+When a Core module hosts multiple pluggable backends implemented as toggleable
+Feature sub-modules (e.g., =+nono=, =+docker=, =+cube= for sandboxing, or
+multiple reasoning/storage providers):
+
+1. Core's =types.ss= (or =interface.ss= in a native library) defines a **native
+   Gerbil =interface=** with exact parameter/return contracts, plus derived
+   operations via =definterface-extension-method= (zero extra vtable slots).
+2. Core's Plane B =interface.ss= declares a =policy: 'union= extension point
+   whose contract bridges directly to Gerbil's interface descriptor via
+   =gerbil-poo='s =InterfaceType=:
+   #+begin_src scheme
+   extension-points:
+   (.o backends: (.o policy: 'union
+                     contract: (InterfaceType SandboxBackend::interface)))
+   #+end_src
+3. Each Feature sub-module implements =SandboxBackend= on a sealed concrete
+   struct (=(implement SandboxBackend NonoBackend ...)=, =final: #t=) and
+   registers its instance declaratively under =extends: (.o backends: (.o nono: ...))=.
+4. Call sites get **fixed-offset Gerbil interface dispatch and expander-inferred
+   dotted access** (=(backend.run spec)=) instead of dynamic POO =.call=,
+   while Core retains strict default-closed admission.
+
+* Rule 2: Parametric Templates (=deftemplate= / =definstance=) for Shared Primitives :plane_a:
+:PROPERTIES:
+:CUSTOM_ID: parametric-templates-rule
+:PLANE: plane_a
+:STATUS: active
+:END:
+
+Replace ad-hoc per-module structs and untyped hash tables with nominal Gerbil
+templates:
+
+#+NAME: schema-receipt-template
+#+begin_src scheme
+;;; Shared nominal receipt family (zero copy-pasted *Receipt boilerplate)
+(deftemplate {Payload} ReceiptOf
+  (struct ()
+    ((owner    : :symbol)
+     (revision : :fixnum)
+     (digest   : :u8vector)
+     (payload  : Payload))
+    final: #t transparent: #t))
+
+;; Each module declares a distinct nominal receipt type in one line:
+(definstance AuditReceipt (ReceiptOf AuditSummary))
+(definstance BuildReceipt (ReceiptOf BuildSummary))
+
+;; Nominal typed tables enable zero-cast dotted access inference:
+(definstance BackendTable (Table :symbol SandboxBackend))
+
+(def (run-backend (backends : BackendTable) (name : :symbol) (req : RunRequest))
+  => RunResult
+  (let (backend (backends.get name))
+    (if backend
+      (backend.run req) ;; Expander proves `backend : SandboxBackend` automatically
+      (error "unknown backend" name))))
+#+end_src
+
+:INVARIANT:
+1. Two =definstance= instantiations (=AuditReceipt= vs =BuildReceipt=) never
+   alias nominal identity, even when their payload types coincide.
+2. Shared verification, serialization, and signing procedures are written once
+   polymorphically over ={P} (r : (ReceiptOf P))=.
+3. Constructors use typed =:init!= signatures so Gerbil's static constructor
+   analysis catches omitted required slots at compile time.
+:END:
+
+* Rule 3: Feature-Owned Declarative =build.ss= (Strict FFI Isolation)  :gate:
+:PROPERTIES:
+:CUSTOM_ID: feature-ffi-isolation
+:PLANE: both
+:ENFORCED_BY: module-system/graph/build-closure.ss
+:PROOF: YuanxuProof.ModuleSystem.Building.InterfaceRoots
+:STATUS: active
+:END:
+
+:REJECTION:
+1. Core's =build.ss= MUST NOT list C/FFI targets, header paths, or linker flags
+   belonging to an optional Feature sub-module.
+2. Build scripts MUST NOT shell out in imperative =.prepare= hooks to mutate
+   global compiler environment variables (=setenv=).
+:END:
+
+Instead, each FFI-bearing Feature sub-module owns its own declarative
+=features/<flag>/build.ss=:
+
+#+NAME: schema-feature-ffi-build
+#+begin_src scheme
+;;; modules/sandbox/features/nono/build.ss
+(import (only-in :clan/poo/object .def .o)
+        (only-in :std/source this-source-path))
+
+(.def Build
+  ffi-targets:
+  `((gxc: "_nono"
+          (extra-inputs: ("nono-c/nono.h"))
+          "-cc-options" ,(string-append "-I" (this-source-path "nono-c"))
+          "-ld-options" ,(cond-expand (darwin "-Wl,-undefined,dynamic_lookup")
+                                      (else "-ldl"))))
+  defbuild-script: (.o spec: '()))
+#+end_src
+
+- When =+nono= is selected, =_nono= enters =std-make-spec= under contributor
+  =(sandbox . nono)= and is content-addressed by CAS.
+- When =-nono= is withdrawn (or excluded by a Profile), =_nono= is completely
+  absent from =std-make-spec=; host =nono.h= or C libraries are not required.
+
+* Rule 4: Execution Topology Switching via =interface= × Two-Stage Profiles :extensible:
+:PROPERTIES:
+:CUSTOM_ID: ensemble-topology-switching
+:PLANE: both
+:STATUS: active
+:END:
+
+Combining native Gerbil =interface= descriptors with =:std/ensemble= actors
+and Yuanxu Two-Stage Profiles decouples business logic from deployment topology:
+
+- Core defines one service contract =(interface ReasoningService ...)=.
+- Feature =+local= implements =ReasoningService= in-process (ideal for unit
+  tests, =AuditCI=, and embedded CLI binaries).
+- Feature =+ensemble= implements =ReasoningService= via a supervised Gerbil
+  Ensemble actor handle (ideal for distributed =Production= workers).
+- Switching Profiles (=AuditCI= =+local -ensemble= vs =Production=
+  =+ensemble -local=) changes compilation closure and runtime topology with
+  **zero changes to calling code**, while SMP-safe shared counters/caches use
+  native =:std/sync= atomics rather than ad-hoc locks.

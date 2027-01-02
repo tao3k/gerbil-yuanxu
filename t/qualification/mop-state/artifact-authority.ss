@@ -7,7 +7,7 @@
         (only-in :std/crypto/digest sha256)
         (only-in :std/encoding/hex hex-encode)
         (only-in :tao3k/yuanxu/ops/progress execution-progress!)
-        (only-in :gerbil/runtime/loader load-module load-path set-load-path! __find-library-module list-modules)
+        (only-in :gerbil/runtime/loader load-module load-scheme load-path set-load-path! __find-library-module list-modules)
         "./artifact-closure")
 (export compile-authority install-authority! prepare-source-authority! deactivate-authority!
         authorize-request! load-owned! current-transfer-probe
@@ -161,7 +161,7 @@
       ;; premise: artifact-tree changes cannot alter the already copied bytes.
       ((current-transfer-probe) 'consuming name path)
       (event! state 'consume name (.get row digest))
-      (def result (load snapshot))
+      (def result (load-scheme snapshot))
       (hash-put! (authority-loaded state) name result)
       (event! state 'consumed name
         (vector (.get row digest) checked-snapshot

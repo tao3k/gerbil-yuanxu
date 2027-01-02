@@ -4,19 +4,19 @@
         :clan/poo/object
         (only-in :std/list/list take)
         (only-in :std/string/symbol symbol<?)
-        (only-in :clan/poo/slot-observation slot-read-key slot-read-receiver slot-read-value)
+        (only-in :clan/poo/object/slot-observation slot-read-key slot-read-receiver slot-read-value)
         (only-in :clan/poo/type Type.)
         (only-in :clan/poo/mop Class. Slot.)
-        (only-in :clan/poo/method-combination Contribution.)
+        (only-in :clan/poo/mop/methods/combination Contribution.)
         (only-in :tao3k/yuanxu/types/contracts YuanxuClassificationEvidence YuanxuValidationEvidence)
         (only-in :tao3k/yuanxu/observability/output yuanxu-write-observation-line!)
         (only-in :gerbil/expander expander-context? expander-context-id expander-context-table)
         (only-in :gerbil/runtime/mop type-field-list)
-        (only-in :gerbil/runtime/table raw-table? &raw-table-table &raw-table-count)
+        (only-in :gerbil/runtime/table raw-table? &raw-table-table &raw-table-count raw-table-length)
         (only-in :gerbil/runtime/interface interface-instance? interface-instance-object)
         (rename-in (only-in :gerbil/runtime/gambit table?) (table? gambit-table?)))
 (export report-retained-reads)
-(extern namespace: clan/poo/method-combination registered-contribution)
+(extern namespace: clan/poo/mop/methods/combination registered-contribution)
 
 ;; Installed runtime metadata, not a guessed positional table layout. Unknown
 ;; fields remain unknown. These reads invoke no table hashing or iteration.
@@ -192,7 +192,7 @@
          (when (or (raw-table? value) (gambit-table? value) (gc-wrapper? value)) (table! value))
          (when (expander-context? value)
            (hash-put! contexts value (expander-context-id value))
-           (set! context-bindings (+ context-bindings (hash-length (expander-context-table value)))))
+           (set! context-bindings (+ context-bindings (raw-table-length (expander-context-table value)))))
          (when (object? value)
            (hash-put! receiver-frontiers value #t)
            (let* ((fields (poo-fixture.slot-ref value '%instance))

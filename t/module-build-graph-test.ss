@@ -8,13 +8,13 @@
         (only-in :std/list/list find)
         (only-in :gerbil/expander eval-syntax current-expander-context make-top-context syntax->list core-read-module/sexp
                  core-import-module module-context-path)
+        (only-in :gerbil/expander/ast syntax-error?)
         (only-in :clan/poo/object .o .+ .cc .ref .get .call object? NoApplicableMethod?
                  object-slots $constant-slot-spec?)
-        (only-in :clan/poo/object-contract ObjectContract.)
+        (only-in :clan/poo/types/object-contract ObjectContract.)
         (only-in :clan/poo/type String Type.)
         (only-in :tao3k/yuanxu/observability/testing-case yuanxu-test-case)
-        (only-in :tao3k/yuanxu/module-system/feature/model feature-descriptor)
-        (only-in :tao3k/yuanxu/module-system/feature/capability-model feature-projection-request)
+        (only-in :tao3k/yuanxu/module-system/feature/model feature-descriptor feature-projection-request)
         (only-in :tao3k/yuanxu/module-system/source/objects yuanxu-module-source-ref-metadata)
         (only-in :tao3k/yuanxu/module-system/source/admission module-source-type module-source-read current-module-source-observer
                  call-with-module-source-read-cache module-source-admit-current!)
@@ -30,10 +30,12 @@
   (create-directory* (path-directory path))
   (call-with-output-file (list path: path truncate: #t) (lambda (port) (display text port))))
 (def (with-source test)
-  (let* ((root (make-temporary-file-name "selected-build-"))
+  (let* ((outer (make-temporary-file-name "selected-build-"))
+         (root (path-expand "workspace" outer))
          (prefix (symbol->string (gensym 'build-fixture-))))
     (dynamic-wind
      (lambda ()
+       (create-directory* root)
        (write-file (path-expand "gerbil.pkg" root) (string-append "(package: " prefix ")"))
        (write-file (path-expand "init.ss" root)
                    "(yuanxu! :test-dir \"./t\" mode: explicit :core (schema) :app (web +late +early -off) :unused (bomb disable: #t))")
@@ -45,6 +47,7 @@
             (write-file (path-expand "objects.ss" directory)
              "(import (only-in :clan/poo/object .o) \"types.ss\") (def Defaults (.o retained: #t)) (export Defaults)")
             (write-file (path-expand "config.ss" directory) "(import (only-in :std/source this-source-file)) (def Greeting \"ready\") (def Origin (this-source-file)) (export Greeting Origin)")
+            (write-file (path-expand "build.ss" directory) "(.def Build defbuild-script: (.o spec: '()))\n")
             (write-file (path-expand "extra/core.ss" directory) "(def CoreExtra #t) (export CoreExtra)")
             (write-file (path-expand "interface.ss" directory)
              (string-append
@@ -60,7 +63,7 @@
        (write-file (path-expand "modules/unused/bomb/interface.ss" root) "(((unselected must never compile")
        (write-file (path-expand "modules/app/web/extra/off.ss" root) "(((disabled feature must never compile"))
      (lambda () (test root prefix))
-     (lambda () (clear-temporary-file! root)))))
+     (lambda () (clear-temporary-file! outer)))))
 (def (build-contribution . root-values) root-values)
 (def (fixture-module-id prefix name)
   (string->symbol (string-append prefix "/modules/" name "/interface")))
@@ -368,7 +371,12 @@
                                  (set! reads (cons (caddr key) reads))))))
                ((.get graph compiler-current)))
              (check-equal? (ormap (cut string-suffix? "/types.ss" <>) reads) #t)
-             (check-exception (.get view modules app web) error?)
+             ;; Accessing a runtime slot on the lazy module view forces `exports`,
+             ;; proving `build-graph` stayed lazy while runtime linking still fires.
+             (check-exception (.get view modules app web probe)
+               (lambda (failure)
+                 (and (Error? failure)
+                      (equal? (Error-message failure) "must not link while building"))))
              (let* ((tool (core-import-module ':tao3k/yuanxu/module-system/source/build-binding))
                     (origin (module-context-path tool)))
                (if (string=? (path-extension origin) ".ss")

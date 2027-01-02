@@ -4,11 +4,12 @@
 ;;; Exercise the ordinary Core entry and the separate selected projection.
 (import :std/test
         (only-in :tao3k/yuanxu/module-system/building/build-projection yuanxu-project-source-spec)
+        (only-in :tao3k/yuanxu/module-system/building/products build-output-directory)
         (only-in :clan/poo/object .get .call .o)
         (only-in :std/source this-source-file)
         (only-in "./qualification/module-testing/fixtures.ss" selection-fixture)
         (only-in :std/error Error? Error-message)
-        (only-in :std/text/pregexp pregexp-match)
+        (only-in :std/text/rx compile-rx rx-match?)
         (only-in :gerbil/expander eval-syntax current-expander-context
                  import-module)
         (only-in "./qualification/module-init/fixture.ss" import-fixture-init!)
@@ -38,7 +39,7 @@
   (with-catch
     (lambda (exception)
       (let (text (if (Error? exception) (Error-message exception) ""))
-        (if (pregexp-match pattern text) #t
+        (if (rx-match? (compile-rx pattern) text) #t
             (begin (displayln "UNEXPECTED-REJECTION " text) #f))))
       (lambda () (thunk) #f)))
   (def (spec-of run)
@@ -50,7 +51,8 @@
   (def core-build-entry-test
     (test-suite "Core build entry and selected Module projection"
       (test-case "Core builds libraries and selected projection rechecks input bytes"
-        (check-equal? (file-exists? (path-expand "lib/tao3k/yuanxu" (getenv "GERBIL_PATH"))) #f)
+        (def libdir (build-output-directory))
+        (check-equal? (file-exists? (path-expand "tao3k/yuanxu" libdir)) #f)
         (check-equal? (file-exists? (path-expand "bootstrap.ss" root)) #f)
         (defvalues (run libraries package) (script-main (path-expand "build.ss" root)))
         (displayln "ROOT-ENTRY-READY") (force-output)
@@ -113,5 +115,5 @@
         ;; after restoration. It cannot be revived by restoring bytes.
         (check-equal? (rejects? "module scope session was refused"
                                (.get fresh-package admit-current)) #t)
-        (check-equal? (file-exists? (path-expand "lib/tao3k/yuanxu" (getenv "GERBIL_PATH"))) #f)
+        (check-equal? (file-exists? (path-expand "tao3k/yuanxu" libdir)) #f)
         (displayln "ROOT-ENTRY-SELECTED-TARGETS " (length spec)))))

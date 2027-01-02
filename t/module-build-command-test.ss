@@ -3,9 +3,10 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 (import :std/test
         (only-in :std/io/tempfile call-with-temporary-directory)
-        (only-in :std/text/pregexp pregexp-match)
-        (only-in :gerbil/expander current-expander-context make-top-context)
-        (only-in :gerbil/runtime/loader load-path set-load-path!)
+        (only-in :std/text/rx compile-rx rx-match?)
+        (only-in :gerbil/expander current-expander-context make-top-context
+                 core-resolve-library-module-path)
+        (only-in :gerbil/runtime/loader load-path set-load-path! add-load-path!)
         (only-in :clan/poo/object .get .call)
         (only-in :std/misc/ports read-all-as-u8vector)
         (only-in :std/encoding/json read-json current-json-read-options make-JSONReadOptions)
@@ -28,6 +29,8 @@
     "(import :clan/poo/object (only-in :clan/poo/type Type.)) (def Scope (.cc Type. identity: 'scope .element?: object?)) (export Scope)")
   (write-source (path-expand "objects.ss" owner)
     "(import :clan/poo/object) (def Defaults (.o)) (export Defaults)")
+  (write-source (path-expand "build.ss" owner)
+    "(.def Build defbuild-script: (.o spec: '(\"types\" \"objects\" \"interface\")))")
   (write-source (path-expand "interface.ss" owner)
     (string-append "(import (only-in :clan/poo/object .def .o) \"./types.ss\" \"./objects.ss\")
                    (export Module)
@@ -103,7 +106,7 @@
 
 (def (rejects? message)
   (lambda (error)
-    (pregexp-match message (call-with-output-string (cut display-exception error <>)))))
+    (rx-match? (compile-rx message) (call-with-output-string (cut display-exception error <>)))))
 
 (def module-build-command-test
   (test-suite "Explicit Module and mount compiler command"
@@ -127,13 +130,15 @@
           ;; unrelated builds cold.
           (write-module root "cold/unused" "unused")
           (write-source (path-expand "cold/unused/build.ss" root) "(error \"unexpected build\")")
+          (def libdir (path-expand "lib" root))
+          (create-directory* libdir)
           (parameterize ((current-expander-context (make-top-context))
-                         (current-build-output-directory (path-expand "lib" root)))
+                         (current-build-output-directory libdir))
             (def exports (import-fixture-init! init))
             (def (compile leaves mounts)
               (.call exports .compile-selection leaves mounts
                 (lambda (targets source-root)
-                  (make targets srcdir: source-root libdir: (path-expand "lib" root)))))
+                  (make targets srcdir: source-root libdir: libdir))))
             (def (default-spec) (.get exports std-make-spec))
             (def default (default-spec))
             (def (make-target-names spec)
@@ -148,7 +153,16 @@
                           (make-target-names (.get exports Tools __std-make-spec)))
             (check-equal? (default-spec) default)
             (def (product path)
-              (file-exists? (path-expand (string-append "lib/" package "/" path "/interface.ssi") root)))
+              (let (saved (load-path))
+                (dynamic-wind
+                  (lambda () (add-load-path! libdir))
+                  (lambda ()
+                    (with-catch (lambda (_) #f)
+                      (lambda ()
+                        (let (p (core-resolve-library-module-path
+                                  (string->symbol (string-append ":" package "/" path "/interface"))))
+                          (and (string? p) (string-suffix? ".ssi" p) (file-exists? p))))))
+                  (lambda () (set-load-path! saved)))))
             (check-equal? (product "tools/worker") #f)
             (check-equal? (product "tools/helper") #f)
             (check-exception (compile '() '(Missing)) (rejects? "unknown build mount"))
@@ -196,7 +210,7 @@
                   (def directory (path-directory (entry name)))
                   (filter-map
                     (lambda (file)
-                      (and (pregexp-match "^entry(~[0-9]+)?[.]o[0-9]+$" file)
+                      (and (rx-match? (compile-rx "^entry(~[0-9]+)?[.]o[0-9]+$") file)
                            (path-expand file directory)))
                     (directory-files directory)))
                 (def (bytes path) (call-with-input-file path read-all-as-u8vector))
@@ -235,4 +249,87 @@
                 (beta "clean")
                 (check (ormap file-exists? beta-paths) => #f)
                 (check-equal? (file-exists? (program "beta")) #f)))
-            (lambda () (set-load-path! inputs))))))))
+            (lambda () (set-load-path! inputs))))))
+    (yuanxu-test-case ".make-spec-without and .make-spec-for support exact and dotted mount scopes while keeping excluded mounts cold"
+      (call-with-temporary-directory "module-build-mount-scope"
+        (lambda (root)
+          (def package (symbol->string (gensym 'build-scope-)))
+          (def init (path-expand "init.ss" root))
+          (write-source (path-expand "gerbil.pkg" root) (string-append "(package: " package ")"))
+          (write-source init
+            "(import :tao3k/yuanxu/module-system/selection/init-syntax)
+             (yuanxu!
+               :load-modules \"./default\" mode: explicit mount: Default (main)
+               :load-modules \"./tools-a\" mode: auto mount: Tools.Alpha
+               :load-modules \"./tools-b\" mode: auto mount: Tools.Beta
+               :load-modules \"./tools-extra\" mode: auto mount: ToolsExtra
+               :load-modules \"./dev/proofs/funflow\" mode: auto mount: Proofs.Funflow
+               :load-modules \"./dev/proofs/quint\" mode: auto mount: Proofs.Quint
+               :load-modules \"./proofs-extra\" mode: auto mount: ProofsExtra)")
+          (write-module root "default/main" "main")
+          (write-module root "tools-a/worker" "worker")
+          (write-module root "tools-a/helper" "helper")
+          (write-module root "tools-b/runner" "runner")
+          (write-module root "tools-extra/other" "other")
+          (write-module root "proofs-extra/keep" "keep")
+          ;; Excluded dev proof mounts have poisoned build.ss to prove cold-mount pruning:
+          ;; excluding `Proofs` or `Proofs.Funflow`+`Proofs.Quint` MUST NEVER read/admit them.
+          (write-module root "dev/proofs/funflow/contract" "contract")
+          (write-source (path-expand "dev/proofs/funflow/contract/build.ss" root)
+            "(error \"unexpected cold funflow proof build\")")
+          (write-module root "dev/proofs/quint/spec" "spec")
+          (write-source (path-expand "dev/proofs/quint/spec/build.ss" root)
+            "(error \"unexpected cold quint proof build\")")
+          (parameterize ((current-expander-context (make-top-context))
+                         (current-build-output-directory (path-expand "lib" root)))
+            (def exports (import-fixture-init! init))
+            (def (make-target-names spec)
+              (list-sort string<?
+                (map (lambda (target) (if (string? target) target (cadr target))) spec)))
+            ;; 1. Dotted namespace mount exclusion: `mounts: '(Proofs)` excludes BOTH
+            ;;    `Proofs.Funflow` and `Proofs.Quint`, keeps `ProofsExtra` (strict dot boundary),
+            ;;    and keeps excluded mounts 100% cold (poisoned build.ss never evaluated).
+            (defvalues (without-proofs-dotted work)
+              (call-with-module-source-operation-measurement
+                (lambda () (.call exports .make-spec-without mounts: '(Proofs)))
+                accounting?: #f))
+            (check-equal? (hash-ref work '(calls scope-factory) 0) 0)
+            ;; 2. Exact mount exclusion: `mounts: '(Proofs.Funflow Proofs.Quint)` produces
+            ;;    the exact same spec as dotted `mounts: '(Proofs)`.
+            (def without-proofs-exact
+              (.call exports .make-spec-without mounts: '(Proofs.Funflow Proofs.Quint)))
+            (def dotted-names (make-target-names without-proofs-dotted))
+            (def exact-names (make-target-names without-proofs-exact))
+            (check-equal? dotted-names exact-names)
+            (check (and (member "default/main/interface" dotted-names) #t) => #t)
+            (check (and (member "proofs-extra/keep/interface" dotted-names) #t) => #t)
+            (check (and (member "tools-a/worker/interface" dotted-names) #t) => #t)
+            (check (and (member "tools-a/helper/interface" dotted-names) #t) => #t)
+            (check (and (member "tools-b/runner/interface" dotted-names) #t) => #t)
+            (check (and (member "tools-extra/other/interface" dotted-names) #t) => #t)
+            (check (ormap (lambda (n) (string-prefix? "dev/proofs/" n)) dotted-names) => #f)
+            ;; 3. Combined leaf + dotted mount exclusion
+            (def without-helper-and-proofs
+              (.call exports .make-spec-without '(Tools.Alpha/helper) mounts: '(Proofs)))
+            (def combined-names (make-target-names without-helper-and-proofs))
+            (check (and (member "tools-a/worker/interface" combined-names) #t) => #t)
+            (check (member "tools-a/helper/interface" combined-names) => #f)
+            (check (ormap (lambda (n) (string-prefix? "dev/proofs/" n)) combined-names) => #f)
+            ;; 4. Dotted namespace positive selection via `.make-spec-for mounts: '(Tools)`
+            ;;    selects `Tools.Alpha` + `Tools.Beta`, does NOT include `ToolsExtra` or `Default`.
+            (def tools-dotted
+              (make-target-names (.call exports .make-spec-for mounts: '(Tools))))
+            (def tools-exact
+              (make-target-names (.call exports .make-spec-for mounts: '(Tools.Alpha Tools.Beta))))
+            (check-equal? tools-dotted tools-exact)
+            (check (and (member "tools-a/worker/interface" tools-dotted) #t) => #t)
+            (check (and (member "tools-b/runner/interface" tools-dotted) #t) => #t)
+            (check (member "tools-extra/other/interface" tools-dotted) => #f)
+            (check (member "default/main/interface" tools-dotted) => #f)
+            ;; 5. Fail-closed negative controls: typos & unknown selectors MUST raise!
+            (check-exception (.call exports .make-spec-without mounts: '(Profs))
+                             (rejects? "unknown build mount"))
+            (check-exception (.call exports .make-spec-without mounts: '(Proofs.Missing))
+                             (rejects? "unknown build mount"))
+            (check-exception (.call exports .make-spec-without '(Tools.Alpha/missing) mounts: '(Proofs))
+                             (rejects? "outside selected"))))))))

@@ -6,7 +6,8 @@ prelude: :gerbil/core
         (only-in :std/list/list delete-duplicates/hash append-map)
         (only-in :std/encoding/json write-json read-json current-json-read-options make-JSONReadOptions)
         (only-in :tao3k/yuanxu/module-system/source/observations module-source-name? module-source-type))
-(import (only-in "program-activation.ss" program-activation-form))
+(import (only-in "program-activation.ss" program-activation-form)
+        (only-in "program-metadata.ss" find-static-module-file))
 (export yuanxu-project-compiled-program yuanxu-clean-compiled-program)
 
 (def program-stub-file "program__exe.scm")
@@ -18,26 +19,29 @@ prelude: :gerbil/core
 ;; The versioned compiler adapter lives here, never in a downstream Rust
 ;; parser. These are the same native graph operations used by compile-exe.
 (extern namespace: gxc
-  find-runtime-module-deps find-static-module-file static-module-name gerbil-runtime-modules
-  current-compile-gsc-options gcc-ld-options apply-generate-loader
+  static-module-name gerbil-runtime-modules
+  current-compile-gsc-options gcc-ld-options gerbil-configured-ld-options
+  gerbil-enable-shared? gerbil-rpath module-link-options apply-generate-loader
   compile-executable-module current-compile-invoke-gsc current-compile-output-dir
-  current-compile-keep-scm current-compile-identifiers current-compile-context
-  module-id->path-string)
+  current-compile-keep-scm current-compile-identifiers make-bound-identifier-table
+  current-compile-context module-id->path-string)
 
 ;; The compiler's link closure includes runtime: declarations made while
 ;; expanding macros. Only its executable loader plan describes activation.
 ;; Do not initialize a linked role merely because expansion registered it.
 (def (program-loader-imports context)
-  (def (loads form)
+  (using (context :~ module-context?)
+    (def (loads form)
     (match form
       (['begin forms ...] (append-map loads forms))
       (['load-module path] [path])
       (else (error "unsupported native compiler loader plan" form))))
   (parameterize ((current-expander-context context))
-    (loads (apply-generate-loader (module-context-code context)))))
+    (loads (apply-generate-loader (module-context-code context))))))
 
 (def (program-bootstrap-contexts root contexts)
-  (def seen (make-hash-table-eq))
+  (using (contexts :~ hash-table?)
+    (def seen (make-hash-table-eq))
   (def (walk context)
     (def id (expander-context-id context))
     (unless (hash-key? seen id)
@@ -53,25 +57,28 @@ prelude: :gerbil/core
         ((prelude-context? context)
          (for-each walk (filter module-context? (prelude-context-import context)))))))
   (walk root)
-  seen)
+  seen))
 
-(def (system-context? context)
+(def (system-context? context) => :boolean
   (let (id (symbol->string (expander-context-id context)))
-    (or (string-prefix? "gerbil/" id) (string-prefix? "std/" id))))
+    (if (or (string-prefix? "gerbil/" id) (string-prefix? "std/" id)) #t #f)))
 
 ;; Namespace ordering and installed object availability are different facts.
 ;; A tools module may ship only .scm; compile that source through the ordinary
 ;; programme archive path instead of claiming a reusable installed AOT object.
 (def (installed-aot? id scm)
-  (and (or (string-prefix? "gerbil/" id) (string-prefix? "std/" id))
-       (file-exists? (string-append (path-strip-extension scm) ".c"))
-       (file-exists? (string-append (path-strip-extension scm) ".o"))))
+  (using ((id : :string) (scm : :string))
+    (if (and (or (string-prefix? "gerbil/" id) (string-prefix? "std/" id))
+           (file-exists? (string-append (path-strip-extension scm) ".c"))
+           (file-exists? (string-append (path-strip-extension scm) ".o")))
+    #t #f)))
 
 ;; Template imports carry runtime values without eager initialization. Follow
 ;; their native Contexts, including their runtime dependency closure, instead
 ;; of relying on which macro carriers happened to initialize in the observer.
 (def (program-template-contexts roots)
-  (def seen (make-hash-table-eq))
+  (using (roots : :list)
+    (def seen (make-hash-table-eq))
   (def result '())
   (def (template-source entry)
     (cond
@@ -84,29 +91,31 @@ prelude: :gerbil/core
       (module-export-context (module-import-source entry)))
      (else #f)))
   (def (walk context deferred?)
-    (def id (expander-context-id context))
+    (using (deferred? : :boolean)
+      (def id (expander-context-id context))
     (unless (hash-key? seen id)
       (hash-put! seen id #t)
       ;; The native closure also contains Prelude Contexts. Its public driver
       ;; accepts a Module Context, not a Prelude in the same unchecked slots.
       (when (module-context? context)
         (for-each (lambda (dependency) (walk dependency deferred?))
-                  (find-runtime-module-deps context))
+                  (core-runtime-module-deps context))
         (for-each (lambda (entry)
                     (let (source (template-source entry))
                       (when (module-context? source) (walk source #t))))
                   (module-context-import context)))
-      (when deferred? (set! result (cons context result)))))
+      (when deferred? (set! result (cons context result))))))
   (for-each (lambda (context) (walk context #f)) roots)
-  (reverse result))
+  (reverse result)))
 
-(def (yuanxu-project-compiled-program entry output-dir (runtime-imports [])
+(def (yuanxu-project-compiled-program (entry : :symbol) (output-dir : :string) (runtime-imports : :list := [])
        gsc-options: (gsc-options []))
   (let* ((native-gsc-options
            gsc-options)
          (output (path-expand "program" output-dir))
          (context (import-module (string->symbol (string-append ":" (symbol->string entry)))))
-         (dependencies (find-runtime-module-deps context))
+         (_ (force-deferred-module-syntax! context))
+         (dependencies (core-runtime-module-deps context))
          ;; Registered contexts preserve nested module identity. Resolving
          ;; the loader's string as a new library can read its Gambit .scm and
          ;; manufacture an unrelated context (e.g. std/ffi~C-struct).
@@ -135,16 +144,12 @@ prelude: :gerbil/core
                    (current-compile-output-dir output-dir)
                    (current-compile-keep-scm #t)
                    (current-compile-gsc-options native-gsc-options)
-                   (current-compile-identifiers (make-hash-table-eq))
+                   (current-compile-identifiers (make-bound-identifier-table))
                    (current-compile-context `((project-compiled-program ,entry))))
       (compile-executable-module context
         [invoke-gsc: #f keep-scm: #t optimize: #t output-file: output
          gsc-options: native-gsc-options]))
     (let* ((home (gerbil-home))
-           (link-options (append
-              (parameterize ((current-compile-gsc-options native-gsc-options))
-                (gcc-ld-options))
-              (call-with-input-file (path-expand "lib/libgerbil.ldd" home) read)))
            (modules
             (map (lambda (id)
                    (let* ((scm (find-static-module-file id))
@@ -155,8 +160,14 @@ prelude: :gerbil/core
                          (hash-put! module "deferred" #t))
                        module)))
                  ids)))
+      (def runtime-contexts
+        (map (lambda (imp)
+               (let (ctx (import-module imp))
+                 (force-deferred-module-syntax! ctx)
+                 ctx))
+             runtime-imports))
       (def templates
-        (program-template-contexts (append contexts (map import-module runtime-imports))))
+        (program-template-contexts (append contexts runtime-contexts)))
       (let* ((stub (path-expand program-stub-file output-dir))
                (base (delete-duplicates/hash
                        (append gerbil-runtime-modules
@@ -179,25 +190,36 @@ prelude: :gerbil/core
                         modules))
           (program-register-builtins! stub base
             (filter (cut hash-ref <> "deferred" #f) modules) by-path aliases))
-      (call-with-output-file (path-expand program-manifest-file output-dir)
-        (lambda (port)
-          (write-json
-           port
-           (hash ("schema" program-schema)
-                 ("modules" (list->vector modules))
-                 ("stub" (path-expand program-stub-file output-dir))
-                 ("library_dir" (path-expand "lib" home))
-                 ("link_options" (list->vector link-options)))))))))
+      (let* ((libdir (path-expand "lib" home))
+             (link-options
+              (append
+                (parameterize ((current-compile-gsc-options native-gsc-options))
+                  (gcc-ld-options))
+                (gerbil-configured-ld-options)
+                (if (gerbil-enable-shared?)
+                  [(gerbil-rpath libdir)]
+                  [])
+                (module-link-options (map (cut hash-ref <> "scm") modules)))))
+        (call-with-output-file (path-expand program-manifest-file output-dir)
+          (lambda (port)
+            (write-json
+             port
+             (hash ("schema" program-schema)
+                   ("modules" (list->vector modules))
+                   ("stub" (path-expand program-stub-file output-dir))
+                   ("library_dir" libdir)
+                   ("link_options" (list->vector link-options))))))))))
 
 
-(def (yuanxu-clean-compiled-program output-dir)
+(def (yuanxu-clean-compiled-program (output-dir : :string))
   (def manifest (path-expand program-manifest-file output-dir))
   (def metadata (path-expand program-metadata-directory output-dir))
   (def (product-exists? path expected)
-    (let (kind (module-source-type path))
+    (using ((path : :string) (expected : :symbol))
+      (let (kind (module-source-type path))
       (when (and kind (not (eq? kind expected)))
         (error "unexpected selected program product type" path kind))
-      kind))
+      kind)))
   (def metadata? (product-exists? metadata 'directory))
   (def manifest? (product-exists? manifest 'regular))
   (def copies
@@ -230,9 +252,10 @@ prelude: :gerbil/core
                    (list program-stub-file program-observation-file))
               (delete-duplicates/hash copies))))
   (def (remove-empty-directory directory)
-    (when (and (product-exists? directory 'directory)
+    (using (directory : :string)
+      (when (and (product-exists? directory 'directory)
                (null? (directory-files (list path: directory ignore-hidden: 'dot-and-dot-dot))))
-      (delete-directory directory)))
+      (delete-directory directory))))
   (for-each delete-file files)
   (when metadata? (remove-empty-directory metadata))
   (when manifest? (delete-file manifest))
@@ -240,12 +263,15 @@ prelude: :gerbil/core
 
 
 (def (program-register-builtins! stub modules metadata contexts aliases)
-  (def (runtime-load? path)
+  (using ((stub : :string) (modules : :list) (metadata : :list) (contexts :~ hash-table?) (aliases : :list))
+    (def (runtime-load? path)
     ;; Gerbil emits loader wrappers for its language modules, even when
     ;; compile-exe has no static body for them. Their underlying runtime
     ;; modules already belong to the native programme.
-    (or (not (or (equal? path "gerbil/core") (string-prefix? "gerbil/core/" path)))
-        (positive? (file-info-size (file-info (find-static-module-file path))))))
+    (using (path : :string)
+      (if (or (not (or (equal? path "gerbil/core") (string-prefix? "gerbil/core/" path)))
+            (positive? (file-info-size (file-info (find-static-module-file path)))))
+      #t #f)))
   (def eager-aliases
     (filter-map (lambda (alias) (and (member (cdr alias) modules) (car alias)))
                 aliases))
@@ -278,10 +304,11 @@ prelude: :gerbil/core
                        '()))))
                metadata) aliases) port)
         (newline port)
-        (for-each (lambda (form) (write form port) (newline port)) forms)))))
+        (for-each (lambda (form) (write form port) (newline port)) forms))))))
 
 (def (program-observe-metadata imports output-dir)
-  (if (null? imports) '()
+  (using ((imports : :list) (output-dir : :string))
+    (if (null? imports) '()
     (let* ((observation (path-expand program-observation-file output-dir))
            (expression
              (call-with-output-string
@@ -290,18 +317,19 @@ prelude: :gerbil/core
                  (newline port)
                  (write `(yuanxu-observe-program-metadata ,observation ',imports ',(load-path)) port))))
            (child (open-process
-                    [path: (path-expand "bin/gxi" (gerbil-home))
+                    [path: "gxi"
                      arguments: ["-:debug=q" "-e" expression]
                      stdin-redirection: #f stdout-redirection: #f stderr-redirection: #f]))
            (status (process-status child)))
       (close-port child)
       (unless (= status 0) (error "compiler metadata observation failed" status))
-      (call-with-input-file observation read))))
+      (call-with-input-file observation read)))))
 
 (def (program-metadata-modules imports output-dir builtin templates)
     ;; Additional library runtime dependencies are lazy too. In particular,
     ;; compiler/base constructs classes and cannot precede runtime/MOP setup.
     ;; Never merge these contexts into compile-exe's eager bootstrap order.
+    (using ((imports : :list) (output-dir : :string) (builtin : :list) (templates : :list))
     (let ((rows (append (program-observe-metadata imports output-dir)
                   (filter-map
                     (lambda (ctx)
@@ -310,7 +338,8 @@ prelude: :gerbil/core
                              (list id (find-static-module-file id)))))
                     (append
                       (apply append (map (lambda (ctx)
-                                           (append (find-runtime-module-deps ctx) [ctx]))
+                                           (force-deferred-module-syntax! ctx)
+                                           (append (core-runtime-module-deps ctx) [ctx]))
                                          (map import-module imports)))
                       templates))))
           (seen (list->hash-table (map (lambda (id) (cons id #t))
@@ -349,4 +378,4 @@ prelude: :gerbil/core
                        (hash-put! module "host_layout" "separate-procedures"))
                      module)))))
             (else (error "invalid compiler metadata observation" row))))
-        rows)))
+        rows))))

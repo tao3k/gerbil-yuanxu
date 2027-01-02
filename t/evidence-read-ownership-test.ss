@@ -1,13 +1,13 @@
 ;;; SPDX-FileCopyrightText: 2026 tao3k team and Contributors
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 (import :std/test :clan/poo/object
-        (only-in :clan/poo/slot-observation %call-with-recorded-slot-reads replay-slot-reads!
+        (only-in :clan/poo/object/slot-observation %call-with-recorded-slot-reads replay-slot-reads!
                  slot-read-key slot-read-receiver slot-read-dependencies call-with-slot-read-observer)
-        (only-in :clan/poo/read-projection call-with-owned-read-projection
+        (only-in :clan/poo/object/read-projection call-with-owned-read-projection
                  owned-read-copy! owned-read-derived! owned-read-leaf! owned-read-fields-present?
                  current-owned-read-open-guard)
-        (only-in :clan/poo/prototype-map prototype-map)
-        (only-in :clan/poo/validation-rebinding rebind-validation)
+        (only-in :clan/poo/object/prototype-map prototype-map)
+        (only-in :clan/poo/types/validation-rebinding rebind-validation)
         (only-in :clan/poo/type Type. define-type validate)
         (only-in :clan/poo/mop Slot object-read-issued?)
         (only-in :tao3k/yuanxu/module-system/types ModuleSourceRoleContract)
@@ -182,11 +182,13 @@
                 (yuanxu-classification-evidence 'fixture (.get policy accepted) #t '() #f))
               (hash-put! witness 'temporary receipt)
               (.get receipt candidate)))))
-      (check-equal? (.get Root answer) #t)
+      (defvalues (answer reads)
+        (%call-with-recorded-slot-reads (lambda () (.get Root answer))))
+      (check-equal? answer #t)
       (yuanxu-debug-memory-snapshot 'receipt-collected collect?: #t)
       (check-equal? (object? (hash-get witness 'temporary)) #t)
       (.put! policy 'accepted #f)
-      (check-exception (.get Root answer) error?)
+      (check-exception (replay-slot-reads! reads (lambda (_receiver _key) (void))) error?)
       (def Held
         (.o receipt:
           (call-with-owned-read-projection '() (lambda () #t)
@@ -194,10 +196,11 @@
               (def value (yuanxu-classification-evidence 'fixture (.o) #t '() #f))
               (.get value accepted?)
               value))))
-      (def value (.get Held receipt))
+      (defvalues (value held-reads)
+        (%call-with-recorded-slot-reads (lambda () (.get Held receipt))))
       (.put! value 'accepted? #f)
       (yuanxu-debug-memory-snapshot 'live-receipt-invalidated collect?: #t)
-      (check-exception (.get Held receipt) error?))
+      (check-exception (replay-slot-reads! held-reads (lambda (_receiver _key) (void))) error?))
     (yuanxu-test-case "open obligations Context MOP and borrowed copies keep complete traces"
       (for-each
         (lambda (axis)
@@ -264,7 +267,9 @@
                       original)))))
               (check-equal? (eq? checked candidate) #t)
               (.get checked port)))))
-      (check-equal? (.get Root answer) 443)
+      (defvalues (answer reads)
+        (%call-with-recorded-slot-reads (lambda () (.get Root answer))))
+      (check-equal? answer 443)
       (check-equal? validations 1)
       (yuanxu-debug-memory-snapshot 'runtime-validation-scratch-collected collect?: #t)
       (check-equal? (object? (hash-get witness 'checked)) #t)
@@ -272,7 +277,7 @@
       ;; runtime parent-generation guard; mutation-and-restore cannot renew it.
       (.put! base 'policy 'changed)
       (.put! base 'policy 'restored)
-      (check-exception (.get Root answer) error?))
+      (check-exception (replay-slot-reads! reads (lambda (_receiver _key) (void))) error?))
     (yuanxu-test-case "parent edits during validation retain full original support"
       (def candidate (.o port: 443))
       (defvalues (_result reads)
@@ -315,13 +320,14 @@
                     (set! validations (+ validations 1))
                     (owned-read-derived! receiver)
                     (+ original 1)))))))))
-      (def checked (.get Root checked))
+      (defvalues (checked checked-reads)
+        (%call-with-recorded-slot-reads (lambda () (.get Root checked))))
       (check-equal? (eq? candidate checked) #f)
       (check-equal? (.get checked port) 444)
       (check-equal? validations 1)
       (.put! checked 'port 445)
       (yuanxu-debug-memory-snapshot 'normalized-checked-invalidated collect?: #t)
-      (check-exception (.get Root checked) error?))
+      (check-exception (replay-slot-reads! checked-reads (lambda (_receiver _key) (void))) error?))
     (yuanxu-test-case "cached parent Role validation does not freeze a derived field Contract"
       (def parent (.get ModuleSourceRoleContract value-contract))
       (check-equal? (eq? (validate parent TypesSourceRole.) TypesSourceRole.) #t)

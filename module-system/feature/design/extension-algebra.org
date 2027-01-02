@@ -1,0 +1,221 @@
+:PROPERTIES:
+:ID: yuanxu:module-system:feature:extension-algebra
+:CUSTOM_ID: extension-algebra
+:OWNER_REPO: gebril-yuanxu
+:DOC_KIND: architecture
+:CATEGORY: module-system.extension
+:STATUS: active
+:END:
+# SPDX-FileCopyrightText: 2026 tao3k team and Contributors
+#
+# SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
+
+#+TITLE: Default-Closed Core & Object-Level Extension Algebra
+#+STARTUP: overview indent align
+#+PROPERTY: header-args:scheme :exports code :eval no
+
+* Core Principle: Extension Is Not Arbitrary Override       :sealed:invariant:
+:PROPERTIES:
+:CUSTOM_ID: default-closed-principle
+:PLANE: plane_b
+:POLICY: sealed
+:ENFORCED_BY: module-system/feature/extension.ss
+:PROOF: YuanxuProof.FeatureSystem.Extension
+:STATUS: active
+:END:
+
+Every slot in a Core module's =core.exports= is **SEALED by default**.
+
+:INVARIANT:
+Neither a toggleable Feature sub-module nor a downstream configuration may
+override a Core slot that Core did not explicitly publish in
+=extension-points:=. To fundamentally replace sealed Core behavior, authors
+write a new Module — they do not monkey-patch or override Core's sealed slots.
+:END:
+
+* Extension Point Policy Algebra                                 :extensible:
+:PROPERTIES:
+:CUSTOM_ID: extension-policy-algebra
+:PLANE: plane_b
+:ENFORCED_BY: module-system/feature/extension.ss
+:STATUS: active
+:END:
+
+#+CAPTION: Core slot categories and admissible extension policies
+#+NAME: tbl-extension-policies
+| Slot Category | Core Declaration | Admissible Contribution (=extends:= / =over:=) | Deterministic Refusal |
+|---------------+------------------+------------------------------------------------+-----------------------|
+| Sealed Core Slot (default) | Omitted from =extension-points:= (or =policy: 'sealed=) | None (read-only via Core scope) | =sealed-slot-override-forbidden= |
+| Ordered Additive | =policy: 'append= + =contract:= | =extends:= appends validated entries in topological order; =over:= FORBIDDEN | =policy-disallows-override= / =extension-contract-rejected= |
+| Keyed Additive | =policy: 'union= + =contract:= | =extends:= merges validated keyed entries; baseline keys immutable; =over:= FORBIDDEN | =policy-disallows-override= / =extension-key-conflict= |
+| Record Merge | =policy: 'merge= + =Record= contract | =extends:= / =over:= merges non-constant sub-fields; =constant:= fields remain sealed | =constant-field-override-forbidden= / field type mismatch |
+| Opt-In Replacement | =policy: 'override= + =contract:= (e.g. =provider=) | =extends:= / =over:= replaces slot value iff contract holds & causally ordered | =ambiguous-override-conflict= / =extension-contract-rejected= |
+| Sub-Module Mount | Automatic for every active =+<flag>= | Mounts Feature sub-module's =exports:= at =<core>.<flag>= | =feature-namespace-collision= |
+
+** Anti-Agent Composition Guardrails (=Over= / =Extension= / =Override=) :gate:
+:PROPERTIES:
+:CUSTOM_ID: anti-agent-composition-guardrails
+:ENFORCED_BY: module-system/authoring/contracts.ss
+:PROOF: YuanxuProof.ModuleSystem.Authoring.StructuralContracts
+:STATUS: active
+:END:
+
+To guarantee that neither AI agents nor downstream configurations can bypass
+Core invariants during composition:
+
+1. *Verb × Policy Compatibility (=check-verb-against-policy!)*: Using =over:=
+   or =override:= on a ='sealed=, ='append=, or ='union= slot is unconditionally
+   refused (=policy-disallows-override=), preventing accidental wiping of
+   additive baseline registries (proved by =unchecked_over_corrupts_append_slot=).
+2. *Constant Field Protection Under ='merge=*: Any sub-field marked =constant:=
+   in Core's =Record= schema is immutable across all Feature and Profile merges
+   (=constant-field-override-forbidden=, proved by
+   =constant_record_field_protected_under_merge=).
+3. *No =refine:= Escape Hatch*: Arbitrary =refine: (scope -> scope')= closures
+   are rejected at manifest admission (=unconstrained-refine-forbidden=).
+4. *Feature Boundary Enforcement*: A Feature sub-module cannot declare a =core:=
+   block (=feature-cannot-declare-core=) and its =identity:= must match its
+   directory name (=feature-identity-path-mismatch=).
+
+* Canonical Schemas (Literate Noweb Definitions)                    :plane_b:
+:PROPERTIES:
+:CUSTOM_ID: canonical-schemas
+:END:
+
+** Core Module Manifest Schema (=modules/<name>/interface.ss=)
+:PROPERTIES:
+:CUSTOM_ID: core-manifest-schema
+:PLANE: plane_b
+:END:
+
+#+NAME: schema-core-extension-points
+#+begin_src scheme
+extension-points:
+(.o rules:    (.o policy: 'append   contract: RuleType)
+    profiles: (.o policy: 'union    contract: Object)
+    provider: (.o policy: 'override contract: ProviderType)
+    config:   (.o policy: 'merge    contract: QueryConfigContract))
+#+end_src
+
+#+NAME: schema-core-interface
+#+begin_src scheme :noweb yes
+(import (only-in :clan/poo/object .def .o)
+        (only-in "./types.ss" QueryScope QueryConfigContract ProviderType RuleType)
+        (only-in "./objects.ss" CoreKernel DefaultProvider)
+        (only-in "./config.ss" DefaultQueryConfig))
+
+(export Query)
+
+(.def Query
+  identity: 'query
+  tags: '(query reasoning)
+  library: :my/pkg/modules/query
+  core:
+  (.o scope-contract: QueryScope
+      ;; Default-closed: every slot NOT declared below is SEALED.
+      <<schema-core-extension-points>>
+      exports:
+      (.o kernel:   CoreKernel        ;; SEALED: cannot be overridden
+          provider: DefaultProvider   ;; OVERRIDABLE: explicitly opted in
+          config:   DefaultQueryConfig
+          rules:    '()
+          profiles: (.o)))
+  ;; Toggleable sub-modules under ./features/ (or inline short map)
+  features: '(gql explain cache))
+#+end_src
+
+** Toggleable Feature Sub-Module Schema (=modules/<name>/features/<flag>/interface.ss=)
+:PROPERTIES:
+:CUSTOM_ID: feature-submodule-schema
+:PLANE: plane_b
+:END:
+
+Every Feature sub-module lives in its own directory =features/<flag>/= with the
+exact same Dual-Plane layout as Core (=features/<flag>/interface.ss= for Plane B,
+optional sibling =features/<flag>.ss= for Plane A static =prefix-out= exports).
+Unconstrained =refine: (scope -> scope')= callbacks are eliminated.
+
+#+NAME: schema-feature-submodule
+#+begin_src scheme
+;;; modules/query/features/gql/interface.ss
+(import (only-in :clan/poo/object .def .o)
+        (only-in "./objects.ss" GqlRules GqlProfile GqlScopeContract))
+
+(export Module)
+
+(.def Module
+  identity: 'gql
+  requires: '()
+  implies: '(explain)
+  conflicts: '(sql-only)
+  requires-modules: '()
+  ;; Declarative object-level EXTENSION targeting Core's extension-points ONLY.
+  ;; Writing `(extends: (.o kernel: ...))` fails with `sealed-slot-override-forbidden`.
+  extends:
+  (.o rules:    GqlRules
+      profiles: (.o gql: GqlProfile))
+  ;; Optional monotonic contract obligation on the final composed parent scope:
+  contract: GqlScopeContract
+  ;; Own runtime POO exports mounted cleanly at `query.gql`:
+  exports:
+  (.o scope-contract: GqlScopeContract
+      profile: GqlProfile))
+#+end_src
+
+A minimal Feature that needs no separate helper files puts its small definitions
+directly alongside =(.def Module ...)= in =features/<flag>/interface.ss= —
+still a uniform module directory with zero forced empty files.
+
+** Inline Shorthand for Single-Line Extensions
+:PROPERTIES:
+:CUSTOM_ID: inline-extension-shorthand
+:PLANE: plane_b
+:END:
+
+When a toggleable flag contributes only a small declarative =extends:= map and
+needs no file of its own, Core may inline it directly under =features:=:
+
+#+NAME: schema-inline-feature
+#+begin_src scheme
+features:
+(.o explain: (.o extends: (.o profiles: (.o explain: ExplainProfile)))
+    gql:     'module
+    cache:   'module)
+#+end_src
+
+Both inline and file-backed declarations normalize into the identical sealed
+=feature-module= struct and pass through the identical default-closed
+=extension-points:= validator.
+
+* Composition Pipeline (=module-system/feature/extension.ss=)     :invariant:
+:PROPERTIES:
+:CUSTOM_ID: extension-pipeline
+:PLANE: plane_b
+:ENFORCED_BY: module-system/feature/extension.ss
+:PROOF: YuanxuProof.FeatureSystem.Extension
+:STATUS: active
+:END:
+
+Given Core baseline =C=, declared =extension-points= table =E=, and
+topologically ordered active Feature sub-modules =F₁, ..., Fₖ=:
+
+1. *Sealed-Slot Guard*: For every =Fᵢ= and every key =s ∈ dom(Fᵢ.extends)=,
+   verify =s ∈ dom(E)=; otherwise refuse with =sealed-slot-override-forbidden=.
+2. *Causal Override Linearization Guard*: Whenever two distinct active
+   features =Fᵢ ≠ Fⱼ= both target an ='override= slot =s=, require a causal
+   dependency path (=Fᵢ ≺* Fⱼ= or =Fⱼ ≺* Fᵢ= via =requires= / =implies=);
+   otherwise refuse with =ambiguous-override-conflict= (proved necessary by
+   =unguarded_override_fold_depends_on_linearization= in
+   =YuanxuProof.FeatureSystem.Extension=). Concurrent writers resolve either
+   by declaring an ordering edge, marking =conflicts:=, or breaking the tie
+   explicitly via a Profile's =runtime.overrides:=.
+3. *Namespace Collision Guard*: Verify =Fᵢ.id ∉ slots(C)=; otherwise refuse
+   with =feature-namespace-collision=.
+4. *Policy-Directed Accumulation*: Execute ='append=, ='union=, ='merge=, or
+   ='override= strictly per [[tbl-extension-policies]] in topological order,
+   checking every contribution against =E[s].contract=.
+5. *Sub-Object Mounting*: Attach each =Fᵢ.exports= at slot =Fᵢ.id= on the
+   composed Core scope.
+6. *Monotonic Contract Admission*: Under =active-object-constructions=
+   write-fence, validate the final scope against Core's =scope-contract= AND
+   every active =Fᵢ.contract=.

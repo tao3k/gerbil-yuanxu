@@ -197,6 +197,8 @@
             "(def OtherScope (.o)) (export OtherScope)")
           (write-file (path-expand "../other/config.ss" module-root)
             "(def OtherConfig (.o)) (export OtherConfig)")
+          (write-file (path-expand "../other/build.ss" module-root)
+            "(import (only-in :clan/poo/object .def .o)) (.def Build defbuild-script: (.o spec: '()))")
           (write-file other
             "(.def Other identity: 'custom/other
                 core: (.o scope-contract: (error \"unrelated Core read\")

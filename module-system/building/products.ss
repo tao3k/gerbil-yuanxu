@@ -1,15 +1,16 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 ;;; Make output inventory/completion only; no publication or signing authority.
 (import (only-in :gerbil/expander core-read-module/sexp)
-        (only-in :std/string/path path-force-extension)
+        (only-in :std/string/path path-default-extension path-force-extension)
         (only-in "./program-products.ss" program-path program-identity?)
         (only-in :std/os/flock open-output-file/lock)
         (only-in :std/os/device device-close)
-        (only-in :tao3k/yuanxu/module-system/source/observations module-source-type module-source-measure-operation))
+        (only-in :tao3k/yuanxu/module-system/source/observations
+                 module-source-name? module-source-type module-source-measure-operation))
 (export artifact-files require-build-products! require-build-interface! build-output-directory
         call-with-selected-output-lock selected-output-source-directory
         current-build-output-directory current-build-source-directory current-build-compiler-options
-        static-product-path)
+        static-product-path clean-selected-outputs! clean-build-spec-outputs!)
 
 ;; The output directory is an invocation parameter, not an approval.
 (def current-build-output-directory (make-parameter #f))
@@ -21,7 +22,7 @@
 (def (build-output-directory (libdir (current-build-output-directory)))
   (or libdir (path-expand "lib" (gerbil-path))))
 
-(def (call-with-selected-output-lock libdir action)
+(def (call-with-selected-output-lock (libdir : :string) (action : :procedure))
   (when (and (module-source-type libdir) (not (eq? (module-source-type libdir) 'directory)))
     (error "selected output environment is not a directory" libdir))
   (create-directory* libdir)
@@ -33,7 +34,7 @@
       (lambda () (open-output-file/lock path 120))))
   (dynamic-wind void action (lambda () (device-close lock))))
 
-(def (selected-output-source-directory libdir)
+(def (selected-output-source-directory (libdir : :string))
   (def directory (path-expand ".yuanxu-source" libdir))
   (def kind (module-source-type directory))
   (when (and kind (not (eq? kind 'directory)))
@@ -43,24 +44,28 @@
   (path-normalize directory))
 
 (def (numeric? text)
-  (and (not (string-empty? text)) (andmap char-numeric? (string->list text))))
+  (using (text : :string)
+    (if (and (not (string-empty? text)) (andmap char-numeric? (string->list text))) #t #f)))
 (def (interface-product-path base)
-  (string-append base ".ssi"))
+  (using (base : :string)
+    (string-append base ".ssi")))
 
-(def (static-product-path identity libdir)
+(def (static-product-path (identity : :symbol) (libdir : :string))
   (path-expand
     (path-force-extension
       (string-append "static/" (string-join (string-split (symbol->string identity) #\/) "__")) ".scm")
     libdir))
 
 (def (missing-build-products identities libdir)
-  (def markers (map (cut static-product-path <> libdir) identities))
+  (using ((identities : :list) (libdir : :string))
+    (def markers (map (cut static-product-path <> libdir) identities))
   (def files (artifact-files identities libdir #f))
   (def (regular? path)
-    (let (type (module-source-type path))
+    (using (path : :string)
+      (let (type (module-source-type path))
       (when (and type (not (eq? type 'regular)))
         (error "build product is non-regular or a symlink" path))
-      (eq? type 'regular)))
+      (if (eq? type 'regular) #t #f))))
   (append
     (filter (lambda (file) (not (regular? file)))
       (foldr append '()
@@ -70,15 +75,15 @@
     (filter (lambda (file) (not (regular? file)))
       (map (cut path-force-extension <> ".o1")
         (filter (lambda (file)
-                  (and (string-suffix? ".scm" file) (not (member file markers)))) files)))))
-(def (require-build-products! identities libdir)
+                  (and (string-suffix? ".scm" file) (not (member file markers)))) files))))))
+(def (require-build-products! (identities : :list) (libdir : :string))
   (let (missing (missing-build-products identities libdir))
     (unless (null? missing)
       (error "build-required: selected runtime products are incomplete" missing))))
 
 ;; Read the compiler interface under the selected output. Resolving its
 ;; library identity through the source search path can select the input.
-(def (require-build-interface! identity libdir)
+(def (require-build-interface! (identity : :symbol) (libdir : :string))
   (require-build-products! (list identity) libdir)
   (def path (interface-product-path (path-expand (symbol->string identity) libdir)))
   (let-values (((_prelude actual _namespace _body) (core-read-module/sexp path)))
@@ -87,18 +92,21 @@
   path)
 
 (def (output-stem file)
-  (let (suffix (find (cut string-suffix? <> file) '(".gxc-complete" ".ssxi.ss" ".ssi" ".scm" ".c")))
+  (using (file : :string)
+    (let (suffix (find (cut string-suffix? <> file) '(".gxc-complete" ".ssxi.ss" ".ssi" ".scm" ".c")))
     (if suffix (substring file 0 (- (string-length file) (string-length suffix)))
       (let (dot (string-rindex file #\.))
         (and dot (string-prefix? ".o" (substring file dot (string-length file)))
              (numeric? (substring file (+ dot 2) (string-length file)))
-             (substring file 0 dot))))))
-(def (selected-stem? stem names)
-  (and stem
-    (or (hash-key? names stem)
-        (let (separator (string-rindex stem #\~))
-          (and separator (selected-stem? (substring stem 0 separator) names))))))
-(def (artifact-files identities libdir (complete? #t) (programs '()))
+             (substring file 0 dot)))))))
+(def (selected-stem? (stem :? :string) names)
+  (using (names :~ hash-table?)
+    (if (and stem
+        (or (hash-key? names stem)
+            (let (separator (string-rindex stem #\~))
+              (and separator (selected-stem? (substring stem 0 separator) names)))))
+    #t #f)))
+(def (artifact-files (identities : :list) (libdir : :string) (complete? #t) (programs : :list := '()))
   ;; Index selected names, then visit each selected directory ONCE per check.
   ;; Runtime named runtime sections (name~Type~0) belong to that selected unit.
   (def directories (make-hash-table))
@@ -145,3 +153,48 @@
           (error "build-required: selected program is missing or not executable" path))
         (set! files (cons path files)))) programs)
   (list-sort string<? files))
+
+(def (clean-selected-outputs! (identities : :list) (library : :string) (gerbil-clean : :procedure := void))
+  (def root (path-strip-trailing-directory-separator (path-expand library)))
+  (def (check-parent! directory)
+    (def parent (path-strip-trailing-directory-separator directory))
+    (unless (equal? parent root)
+      (check-parent! (path-directory parent))
+      (let (kind (module-source-type parent))
+        (unless (or (not kind) (eq? kind 'directory))
+          (error "selected output parent is not a directory" parent)))))
+  (for-each
+    (lambda (identity)
+      (unless (and (symbol? identity)
+                   (andmap module-source-name? (string-split (symbol->string identity) #\/)))
+        (error "invalid clean module identity" identity))
+      (check-parent! (path-directory (path-expand (symbol->string identity) root))))
+    identities)
+  (let (kind (module-source-type root))
+    (unless (or (not kind) (eq? kind 'directory))
+      (error "selected output root is not a directory" root)))
+  (check-parent! (path-expand "static" root))
+  (def files (artifact-files identities root #f))
+  (for-each
+    (lambda (path)
+      (unless (eq? (module-source-type path) 'regular)
+        (error "selected compiler output is not a regular file" path)))
+    files)
+  (gerbil-clean)
+  (for-each (lambda (path)
+              (when (file-exists? path)
+                (displayln "... remove " path)
+                (delete-file path)))
+            files))
+
+(def (clean-build-spec-outputs! (spec : :list) (source-root : :string) (library : :string)
+                                (gerbil-clean : :procedure := void))
+  (def (library-id name)
+    (def source (path-expand (path-default-extension name ".ss") source-root))
+    (let-values (((_prelude id _namespace _body) (core-read-module/sexp source))) id))
+  (def (identities row)
+    (match row
+      ((? string? name) (list (library-id name)))
+      ([gxc: name . _] (list (library-id name)))
+      (else '())))
+  (clean-selected-outputs! (apply append (map identities spec)) library gerbil-clean))

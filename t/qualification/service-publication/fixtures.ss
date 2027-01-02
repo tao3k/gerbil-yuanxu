@@ -11,7 +11,7 @@
         (only-in "../testing/directory.ss" DirectoryFixture write-source)
         (only-in :std/test check-equal?)
         (only-in :tao3k/yuanxu/observability/testing-case yuanxu-test-checkpoint)
-        (prefix-in :clan/poo/declarative-metadata metadata.)
+        (prefix-in :clan/poo/mop/declarative-metadata metadata.)
         (only-in :gerbil/expander eval-syntax current-expander-context make-top-context
                  read-syntax-from-file syntax->list)
         (only-in :tao3k/yuanxu/admission/publication AdmissionPublication.)
@@ -48,7 +48,7 @@
           (def source (path-expand (string-append name "/" filename) source-root))
           (when (file-exists? source)
             (write-source (path-expand filename directory) (module-source-read source))))
-        '("types" "objects" "func" "config" "interface"))
+        '("types" "objects" "func" "config" "interface" "build"))
       (write-source (path-expand (string-append name ".json") directory)
         (call-with-output-string
           (lambda (out)
@@ -75,7 +75,7 @@
             (string-subst (string-subst text "postgresql/config.ss" "../../services/postgresql/config.ss")
                           "gitea/config.ss" "../../services/gitea/config.ss")
             text))))
-    '("types" "objects" "config" "interface"))
+    '("types" "objects" "config" "interface" "build"))
   (write-source (path-expand "init.ss" root)
     "(yuanxu! :test-dir \"./t\" mode: explicit (closed-package disable: #t) :services (postgresql) (gitea) (unused disable: #t) :applications (gitea-postgresql))")
   (write-source (path-expand "modules/services/unused/interface.ss" root) "(((cold")

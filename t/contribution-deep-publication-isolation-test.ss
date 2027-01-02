@@ -5,7 +5,7 @@
 (import :std/test :std/list/list :clan/poo/object
         (only-in :std/error Error? Error-message)
         (only-in :std/io/tempfile make-temporary-file-name)
-        (prefix-in :clan/poo/declarative-metadata metadata.)
+        (prefix-in :clan/poo/mop/declarative-metadata metadata.)
         (only-in :tao3k/yuanxu/admission/publication AdmissionPublication.)
         (only-in :tao3k/yuanxu/module-system/source/link yuanxu-load-modules)
         (only-in :tao3k/yuanxu/module-system/source/admission module-source-read module-source-type)
@@ -79,6 +79,8 @@
       (write-source (path-expand "types.ss" dir) TypesSource)
       (write-source (path-expand "config.ss" dir) (string-append "(import :clan/poo/object) (def Config (.o port: " (number->string port) ")) (export Config)"))
       (write-source (path-expand "objects.ss" dir) (if (string=? name "application") ApplicationObjects PolicyObjects))
+      (write-source (path-expand "build.ss" dir)
+        "(.def Build defbuild-script: (.o spec: '(\"types\" \"config\" \"objects\" \"interface\")))")
       (write-source (path-expand "interface.ss" dir)
         (interface-source (string->symbol (string-append "fixture/" name)) (string=? name "application") target-admission)))
      '("application" "operations" "security") ports)

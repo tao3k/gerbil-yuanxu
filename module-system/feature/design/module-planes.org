@@ -1,0 +1,209 @@
+:PROPERTIES:
+:ID: yuanxu:module-system:feature:module-planes
+:CUSTOM_ID: module-planes
+:OWNER_REPO: gebril-yuanxu
+:DOC_KIND: architecture
+:CATEGORY: module-system.planes
+:STATUS: active
+:END:
+# SPDX-FileCopyrightText: 2026 tao3k team and Contributors
+#
+# SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
+
+#+TITLE: Official Gerbil Facade/Interface Hygiene, prefix-out & Dual-Plane Taxonomy
+#+STARTUP: overview indent align
+#+PROPERTY: header-args:scheme :exports code :eval no
+
+* Official Gerbil =src/std/= Baseline (Zero =api.ss= Overhead)      :plane_a:
+:PROPERTIES:
+:CUSTOM_ID: official-gerbil-baseline
+:PLANE: plane_a
+:STATUS: active
+:END:
+
+Yuanxu adopts official Gerbil =src/std/= conventions (=std/db.ss= +
+=std/db/interface.ss=, =std/iter/interface.ss=, =modules.md= =prefix-out=, and
+=src/std/AGENTS.md=) and deliberately omits redundant =api.ss= forwarding
+stubs:
+
+1. *Sibling Facade (=<pkg>.ss=)*: The single public import path for consumers
+   (=:pkg/foo=). Directly re-exports =(import: ./foo/interface)= and explicitly
+   curates public operations from internal implementation files using native
+   Gerbil =(prefix-out ... <ns>.)=.
+2. *Pure Protocol (=<pkg>/interface.ss=)*: Declares ONLY Gerbil =interface=
+   descriptors, error classes (=deferror-class=), =deftype=/=deftemplate=/
+   =definstance= nominal types, and sealed value structs. Zero heavy
+   implementation imports; breaks dependency cycles between backends.
+3. *No =api.ss= Middleman*: With Haumea filesystem projection and sibling
+   =<pkg>.ss= already acting as the curated public boundary, a separate
+   =<pkg>/api.ss= duplicates =<pkg>.ss= and adds an unnecessary file and import
+   hop. Internal helpers remain private by omitting them from =<pkg>.ss=.
+4. *Native =prefix-out= Qualified Namespaces (Zero Symbol Re-Listing)*:
+   - Internal files keep short, natural names (=resolve=, =compose=, =active?=,
+     =dispatch=, =route=) and explicitly export ONLY their public symbols
+     (leaving private helpers unexported at the defining file).
+   - Sibling facades stay 3–5 lines with ZERO manual symbol repetition, using
+     native Gerbil =(prefix-out (import: ./<file>) <ns>.)=:
+     #+begin_src scheme
+     ;; server/http.ss — 3 lines, zero symbol duplication, zero private leakage:
+     (import ./http/interface ./http/router ./http/features)
+     (export (import: ./http/interface)
+             (prefix-out (import: ./http/router) http.)
+             (prefix-out (import: ./http/features) features.))
+     ;; Callers write one clean import: `(import :pkg/server/http)`
+     ;; and call `(http.dispatch req)` / `(features.enable ...)` directly.
+     #+end_src
+   - Verified with =gxc -O -S=: =(prefix-out (import: ./impl) ns.)= preserves
+     full compile-time =defspecializer= fast-path selection (=##fast-call=) with
+     zero runtime wrapper overhead.
+5. *Idiomatic Typed Coding Rules*:
+   - =import= strictly precedes =export=.
+   - Every top-level procedure declares parameter and return types.
+   - Use =:? Type= for nullables (never =:~ (? (or not Type?))=).
+   - Use =(Table K V)= / nominal =(definstance ... (Table K V))= instead of
+     =:~ hash-table?=.
+   - Use =(interface ...)= + =(implement Interface Class ...)= for backend
+     polymorphism — never procedure slots stuffed into structs.
+   - Downstream packages stay on =:gerbil/core= (omit =prelude:= in =gerbil.pkg=).
+
+* First Principle: Compile-Time vs Runtime Separation               :invariant:
+:PROPERTIES:
+:CUSTOM_ID: plane-separation-principle
+:PLANE: both
+:ENFORCED_BY: role-forms.ss
+:STATUS: active
+:END:
+
+Compile-time entities (=defstruct=, =deftype=, =deftemplate=, =definstance=,
+=interface=, =definterface-extension-method=, =defspecializer=, =defsyntax=,
+=defrules=, and =.ssxi= summaries) propagate exclusively through Gerbil's
+native module system. They cannot live inside a runtime POO object.
+
+Runtime configuration assembly (selective module windows, lazy POO composition,
+C4 linearization, =Record=/=ObjectContract= admission, and toggleable sub-module
+extensions) requires cold, pure, declarative manifests that do not load heavy
+implementations.
+
+:REJECTION:
+Overloading a single =<dir>/interface.ss= with both =(.def <Module> ...)= and
+=(export (import: "types.ss" "func.ss" ...))=, creating redundant =api.ss=
+forwarding files, or smuggling pure library functions into 100-line
+=(object<-alist ...)= maps is forbidden.
+:END:
+
+* Directory Taxonomy                                        :plane_a:plane_b:
+:PROPERTIES:
+:CUSTOM_ID: directory-taxonomy
+:END:
+
+Every directory belongs to exactly one of two classes. No directory holds empty
+placeholder files.
+
+** Class 1: Native Gerbil Library Directory                         :plane_a:
+:PROPERTIES:
+:CUSTOM_ID: class-native-library
+:PLANE: plane_a
+:POLICY: curated-prefix-out
+:ENFORCED_BY: authoring-gate
+:STATUS: active
+:END:
+
+Applies to algorithmic kernels, reasoning engines, data structures, macro
+libraries, and Yuanxu's internal engine packages (=graph/=, =object/=, =ops/=,
+=module-system/=, =module-system/feature/=).
+
+#+NAME: layout-native-library
+#+begin_example
+<pkg>/
+  <lib>.ss              # REQUIRED: Canonical Gerbil facade (curated exports + prefix-out; NO api.ss!)
+  <lib>/
+    interface.ss        # OPTIONAL: Pure Gerbil interface/error/deftemplate/DTO contracts (zero heavy deps)
+    <impl>.ss           # Private implementation modules with concise local names
+#+end_example
+
+:INVARIANT:
+1. Consumers ALWAYS import =:<pkg>/<lib>=, never internal leaves. Importing
+   =:<pkg>/<lib>/interface= directly is reserved for low-level backends
+   implementing the protocol without pulling in engines.
+2. =<lib>.ss= re-exports =(import: ./<lib>/interface)= and explicitly curates
+   public operations and =defspecializer= workers under =(prefix-out ... <ns>.)=.
+   Internal helpers NEVER leak through =<lib>.ss=.
+3. Small single-protocol libraries without multiple backends omit
+   =<lib>/interface.ss= and curate directly in sibling =<lib>.ss=.
+:END:
+
+** Class 2: Managed Module Directory (Core + Feature Sub-Modules)   :plane_b:
+:PROPERTIES:
+:CUSTOM_ID: class-managed-module
+:PLANE: both
+:POLICY: orthogonal
+:ENFORCED_BY: role-forms.ss
+:STATUS: active
+:END:
+
+Applies to configurable modules selected via =yuanxu!= (=modules/<name>/=,
+scenarios, services, applications).
+
+#+NAME: layout-managed-module
+#+begin_example
+modules/
+  <name>.ss                     # Plane A (REQUIRED): Core Gerbil static facade with prefix-out
+  <name>/
+    interface.ss                # Plane B (REQUIRED): Cold Core manifest & declarative core:/extension-points:
+    types.ss                    # Core Schema (REQUIRED): ScopeType, Record/ObjectContract, extension-point types
+    objects.ss                  # Core Objects (REQUIRED): Inert POO prototypes, Gerbil interface instances
+    build.ss                    # Core Build (REQUIRED): Declarative (.def Build ...) Make inputs (NO feature FFI)
+    config.ss                   # OPTIONAL: Default configuration POO values
+    func.ss / <impl>.ss         # OPTIONAL: Pure algorithms & kernels (private)
+    features/                   # OPTIONAL: Toggleable Feature sub-modules (+flag / -flag)
+      <flag>.ss                 #   Plane A (REQUIRED): Feature Gerbil static facade with prefix-out
+      <flag>/                   #   Feature module directory (lean functional unit — NO Core ceremony!)
+        interface.ss            #     Plane B (REQUIRED): Cold Feature manifest (extends:/over:/exports:, NO core:)
+        <impl>.ss               #     OPTIONAL: Functional implementation files
+        build.ss                #     OPTIONAL: Feature-owned Make/FFI targets compiled iff +<flag> active
+#+end_example
+
+:INVARIANT:
+*Hard Anti-Agent Structural Contracts (Proved in =StructuralContracts.lean=)*:
+1. *Mandatory Sibling Facade (=missing-sibling-facade=)*: Every managed module
+   directory =<dir>/<name>/= — whether Core (=modules/<name>/=) OR Feature
+   (=features/<flag>/=) — MUST have a paired regular sibling file =<dir>/<name>.ss=.
+   Omitting =<name>.ss= is a hard authoring contract rejection so an AI agent
+   can never force consumers into internal paths (=func.ss= / =interface.ss=).
+2. *Core Schema Enforcement*: Every normal (Core) module MUST supply its Core
+   Schema (=types.ss=), =objects.ss=, =build.ss=, and declarative =core:= block
+   (=scope-contract:= + =extension-points:= ⊆ =slots(core.exports)=).
+3. *Lean Functional Feature*: A Feature sub-module implements functionality
+   only; it requires ONLY =features/<flag>.ss= + =features/<flag>/interface.ss=
+   (+ whatever functional =<impl>.ss= it needs), NEVER =types.ss=/=objects.ss=/
+   =build.ss=/=core:= ceremony.
+:END:
+
+* Role Ownership & Acyclic Dependency DAG                              :gate:
+:PROPERTIES:
+:CUSTOM_ID: role-dependency-dag
+:PLANE: both
+:ENFORCED_BY: role-forms.ss
+:STATUS: active
+:END:
+
+#+CAPTION: Single-responsibility role matrix and plane assignment
+#+NAME: tbl-role-matrix
+| Role File | Plane | Sole Responsibility | Forbidden |
+|-----------+-------+---------------------+-----------|
+| =../<name>.ss= | Plane A | Curated static Gerbil exports via =prefix-out= (types, templates, specializers, macros, pure functions) | Importing =interface.ss=, touching =init.exports=, wildcard-dumping internals, adding =api.ss= |
+| =interface.ss= | Plane B | Single cold =(.def <Module> ...)= declaring identity, =core=, =extension-points:=, =features:= | =(export (import: ...))=, heavy algorithm imports, load-time side effects |
+| =build.ss= | Build | Declarative =(.def Build defbuild-script: (.o spec: '(...)) [ffi-targets: '(...)])= | Runtime imports, filesystem scanning, evaluating business scopes |
+| =types.ss= | Shared | Value boundaries, =Record=/=ObjectContract=, Gerbil =defstruct=/=deftemplate=/=interface= | Importing higher roles (=objects=, =config=, =interface=) |
+| =objects.ss= | Shared | Inert POO prototypes, Profiles, single-receiver slot generics | 100-line =object<-alist= smuggling of pure library functions |
+| =func.ss= | Impl | Typed pure algorithms, indexes, computational kernels | Importing =config.ss= or =interface.ss= |
+| =config.ss= | Runtime | Default configuration POO values consuming =types.ss= | Importing =interface.ss= |
+| =features/<flag>/interface.ss= | Plane B (Feature) | Cold toggleable sub-module manifest with =extends:= + sub-object =exports:= | Arbitrary =refine: (scope -> scope')= hooks; overriding sealed Core slots; =(export (import: ...))= |
+| =features/<flag>.ss= | Plane A (Feature) | Optional curated Gerbil static facade for =+<flag>= via =prefix-out= | Importing =features/<flag>/interface.ss= or declaring runtime =Module= |
+
+Acyclic import direction:
+- Within a managed module: =types.ss -> objects.ss / func.ss -> config.ss -> interface.ss=.
+- Static facade: =types.ss / objects.ss / func.ss -> ../<name>.ss= (strictly
+  disjoint from =interface.ss=).
+- Within a native library: =interface.ss -> <impl>.ss -> ../<lib>.ss= (zero =api.ss= hop).
+- Empty role files are rejected; omit any role that owns no definitions.

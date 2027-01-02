@@ -9,7 +9,7 @@ package YuanxuProof where
 
 require LeanPoo from git
   "https://github.com/tao3k/lean-poo.git"
-  @ "59aae5dbef4daccb01b6ec40b1880c1ae1abb7c8"
+  @ "c6a1b43c4084c96365ace2533163a22be2c9a065"
 
 @[default_target]
 lean_lib YuanxuProof where

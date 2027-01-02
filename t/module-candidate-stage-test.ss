@@ -29,7 +29,7 @@
       (for-each (lambda (role)
                   (write-file (path-expand role other)
                     (module-source-read (path-expand role first))))
-                '("types.ss" "objects.ss" "config.ss"))
+                '("types.ss" "objects.ss" "config.ss" "build.ss"))
       (write-file (path-expand "interface.ss" other)
         "(.def Module identity: 'custom/other core: (.o scope-contract: FixtureContract exports: (.o greeting: Greeting)) features: (.o))")
       (setup root first other)

@@ -76,6 +76,7 @@
 (.def (ProfileSelectionFixture @ RuntimeValueFixture)
   profile-selection?: #t
   poison-unselected?: #t
+  write-build?: #t
   .verify: verify-profile-selection)
 
 (def module-profile-tags-test

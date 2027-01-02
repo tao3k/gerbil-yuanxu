@@ -42,7 +42,7 @@
 (def (adapter-loaded?)
   ;; Source-evaluated modules live in the expander registry, not necessarily
   ;; the runtime loader's compiled-module registry. This is a read-only probe.
-  (and (hash-get __module-registry 'tao3k/yuanxu/module-system/building/test-observation) #t))
+  (and (hash-get __module-registry 'tao3k/yuanxu/observability/testing-observation) #t))
 (def module-case-profile-test
   (test-suite "Runtime feature selects the Case profile at execution"
     (test-case "Case registration leaves profile and body unevaluated"

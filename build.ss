@@ -6,5 +6,6 @@
         (only-in :std/build-script defbuild-script)
         (only-in "./core-spec.ss" core-spec))
 
-;; Install the loader and its libraries. Consumers select Module sources.
+;; Install the loader and its libraries. Consumers select Module sources
+;; (or run `dev/build-published-modules.ss` after Core is installed).
 (defbuild-script core-spec)

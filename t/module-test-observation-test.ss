@@ -7,8 +7,8 @@
         (only-in :clan/poo/mop call-with-slot-read-observer
                  clos-generic-function clos-method clos-any-specializer clos-add-method
                  clos-call)
-        (only-in :clan/poo/slot-observation slot-read-key slot-read-receiver)
-        (only-in :tao3k/yuanxu/module-system/building/test-observation ModuleTestingProfile.)
+        (only-in :clan/poo/object/slot-observation slot-read-key slot-read-receiver)
+        (only-in :tao3k/yuanxu/observability/testing-observation ModuleTestingProfile.)
         (only-in :tao3k/yuanxu/ops/progress call-with-execution-progress
                  execution-progress-status)
         (only-in :tao3k/yuanxu/module-system/source/admission current-module-source-observer
@@ -33,7 +33,7 @@
       (resource Resource)
       (check-equal?
         (ormap (lambda (entry)
-                 (string-prefix? "tao3k/yuanxu/module-system/building/test-retention" (car entry)))
+                 (string-prefix? "tao3k/yuanxu/observability/testing-retention" (car entry)))
                (list-modules)) #t)
       (def active-profile 'author-value)
       (check-equal? (unbox (current-module-process-trace-budget)) 4)

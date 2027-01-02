@@ -15,6 +15,7 @@
         feature-category
         feature-required-dependencies
         feature-optional-dependencies
+        feature-implied-modules
         feature-conflicts-with
         feature-required-features
         feature-optional-features
@@ -32,24 +33,27 @@
         feature-selection
         feature-profile
         feature-diagnostic
-        feature-activation-plan)
+        feature-activation-plan
+        +feature-projection-request-kind+
+        feature-projection-request
+        feature-projection-request?
+        defpoo-feature-projection-request)
 
 (def (one-feature-slot slot value)
-  (object<-alist (list (cons slot value))))
+  (using (slot : :symbol)
+    (object<-alist (list (cons slot value)))))
 
-(def (feature-descriptor-base feature-id owner-module-id)
-  (object<-alist
-   (list
-    (cons 'feature-id feature-id)
-    (cons 'owner-module-id owner-module-id))))
+(def (feature-descriptor-base (feature-id : :symbol) (owner-module-id : :symbol))
+  (.o (feature-id := feature-id)
+      (owner-module-id := owner-module-id)))
 
-(def (feature-spec-compose base . fragments)
+(def (feature-spec-compose (base :~ object?) . fragments)
   (apply role-instance-overlay (cons base fragments)))
 
-(def (feature-category category)
+(def (feature-category (category : :symbol))
   (one-feature-slot 'category category))
 
-(def (feature-schema-version schema-version)
+(def (feature-schema-version (schema-version : :integer))
   (one-feature-slot 'schema-version schema-version))
 
 (def (feature-required-dependencies . feature-ids)
@@ -58,13 +62,17 @@
 (def (feature-optional-dependencies . feature-ids)
   (one-feature-slot 'optional-requires feature-ids))
 
+(def (feature-implied-modules . module-ids)
+  (one-feature-slot 'implied-modules module-ids))
+
 (def (feature-conflicts-with . feature-ids)
   (one-feature-slot 'conflicts feature-ids))
 
 (def (feature-descriptor-ids descriptors)
-  (map
+  (using (descriptors : :list)
+    (map
    (lambda (descriptor) (.ref descriptor 'feature-id))
-   descriptors))
+   descriptors)))
 
 (def (feature-required-features . descriptors)
   (apply feature-required-dependencies
@@ -78,27 +86,21 @@
   (apply feature-conflicts-with
          (feature-descriptor-ids descriptors)))
 
-(def (feature-option-schema option-id value-type default-value required?)
-  (object<-alist
-   (list
-    (cons 'kind 'feature-option-schema)
-    (cons 'option-id option-id)
-    (cons 'value-type value-type)
-    (cons 'default-value default-value)
-    (cons 'required? required?))))
+(def (feature-option-schema (option-id : :symbol) value-type default-value (required? : :boolean))
+  (.o (kind := 'feature-option-schema)
+      (option-id := option-id)
+      (value-type := value-type)
+      (default-value := default-value)
+      (required? := required?)))
 
-(def (feature-option-value option-id value)
-  (object<-alist
-   (list
-    (cons 'kind 'feature-option-value)
-    (cons 'option-id option-id)
-    (cons 'value value))))
+(def (feature-option-value (option-id : :symbol) value)
+  (.o (kind := 'feature-option-value)
+      (option-id := option-id)
+      (value := value)))
 
 (def (feature-option-values . option-values)
-  (object<-alist
-   (list
-    (cons 'kind 'feature-option-values)
-    (cons 'values (copy-feature-values option-values)))))
+  (.o (kind := 'feature-option-values)
+      (values := (copy-feature-values option-values))))
 
 (def (feature-option-schemas . option-schemas)
   (one-feature-slot 'option-schemas option-schemas))
@@ -119,90 +121,96 @@
   (one-feature-slot 'projections projections))
 
 (def (feature-slot/default object slot default-value)
-  (if (.slot? object slot)
+  (using ((object :~ object?) (slot : :symbol))
+    (if (.slot? object slot)
     (.ref object slot)
-    default-value))
+    default-value)))
 
-(def (copy-feature-values values)
-  (map (lambda (value) value) values))
+(def (copy-feature-values items)
+  (using (items : :list)
+    (map (lambda (value) value) items)))
 
-(def (feature-descriptor spec)
+(def (feature-descriptor (spec :~ object?))
   (unless (.slot? spec 'feature-id)
     (error "missing required POO Feature slot" 'feature-id))
   (unless (.slot? spec 'owner-module-id)
     (error "missing required POO Feature slot" 'owner-module-id))
-  (object<-alist
-   (list
-    (cons 'kind 'feature-descriptor)
-    (cons 'feature-id (.ref spec 'feature-id))
-    (cons 'schema-version (feature-slot/default spec 'schema-version 1))
-    (cons 'owner-module-id (.ref spec 'owner-module-id))
-    (cons 'category (feature-slot/default spec 'category 'uncategorized))
-    (cons 'requires
-          (copy-feature-values
-           (feature-slot/default spec 'requires '())))
-    (cons 'optional-requires
-          (copy-feature-values
-           (feature-slot/default spec 'optional-requires '())))
-    (cons 'conflicts
-          (copy-feature-values
-           (feature-slot/default spec 'conflicts '())))
-    (cons 'option-schemas
-          (copy-feature-values
-           (feature-slot/default spec 'option-schemas '())))
-    (cons 'components
-          (copy-feature-values
-           (feature-slot/default spec 'components '())))
-    (cons 'policy-contributions
-          (copy-feature-values
-           (feature-slot/default spec 'policy-contributions '())))
-    (cons 'strategy-contributions
-          (copy-feature-values
-           (feature-slot/default spec 'strategy-contributions '())))
-    (cons 'adapter-requirements
-          (copy-feature-values
-           (feature-slot/default spec 'adapter-requirements '())))
-    (cons 'projections
-          (copy-feature-values
-           (feature-slot/default spec 'projections '()))))))
+  (.o (kind := 'feature-descriptor)
+      (feature-id := (.ref spec 'feature-id))
+      (schema-version := (feature-slot/default spec 'schema-version 1))
+      (owner-module-id := (.ref spec 'owner-module-id))
+      (category := (feature-slot/default spec 'category 'uncategorized))
+      (requires := (copy-feature-values (feature-slot/default spec 'requires '())))
+      (optional-requires := (copy-feature-values (feature-slot/default spec 'optional-requires '())))
+      (implied-modules := (copy-feature-values (feature-slot/default spec 'implied-modules '())))
+      (conflicts := (copy-feature-values (feature-slot/default spec 'conflicts '())))
+      (option-schemas := (copy-feature-values (feature-slot/default spec 'option-schemas '())))
+      (components := (copy-feature-values (feature-slot/default spec 'components '())))
+      (policy-contributions := (copy-feature-values (feature-slot/default spec 'policy-contributions '())))
+      (strategy-contributions := (copy-feature-values (feature-slot/default spec 'strategy-contributions '())))
+      (adapter-requirements := (copy-feature-values (feature-slot/default spec 'adapter-requirements '())))
+      (projections := (copy-feature-values (feature-slot/default spec 'projections '())))))
 
 (def (empty-feature-options)
   (feature-option-values))
 
-(def (feature-selection descriptor (option-values (empty-feature-options)))
-  (object<-alist
-   (list
-    (cons 'kind 'feature-selection)
-    (cons 'feature-id (.ref descriptor 'feature-id))
-    (cons 'descriptor descriptor)
-    (cons 'option-values option-values))))
+(def (feature-selection (descriptor :~ object?) (option-values (empty-feature-options)))
+  (.o (kind := 'feature-selection)
+      (feature-id := (.ref descriptor 'feature-id))
+      (descriptor := descriptor)
+      (option-values := option-values)))
 
-(def (feature-profile profile-id selections (contracts '()))
-  (object<-alist
-   (list
-    (cons 'kind 'feature-profile)
-    (cons 'profile-id profile-id)
-    (cons 'selections (copy-feature-values selections))
-    (cons 'contracts (copy-feature-values contracts)))))
+(def (feature-profile (profile-id : :symbol) (selections : :list) (contracts : :list := '()))
+  (.o (kind := 'feature-profile)
+      (profile-id := profile-id)
+      (selections := (copy-feature-values selections))
+      (contracts := (copy-feature-values contracts))))
 
-(def (feature-diagnostic code feature-id related-id detail)
-  (object<-alist
-   (list
-    (cons 'kind 'feature-diagnostic)
-    (cons 'code code)
-    (cons 'feature-id feature-id)
-    (cons 'related-id related-id)
-    (cons 'detail detail))))
+(def (feature-diagnostic (code : :symbol) feature-id related-id detail)
+  (.o (kind := 'feature-diagnostic)
+      (code := code)
+      (feature-id := feature-id)
+      (related-id := related-id)
+      (detail := detail)))
 
-(def (feature-activation-plan profile status ordered-selections
-                              feature-ids diagnostics)
-  (object<-alist
-   (list
-    (cons 'kind 'feature-activation-plan)
-    (cons 'profile profile)
-    (cons 'profile-id (.ref profile 'profile-id))
-    (cons 'status status)
-    (cons 'ordered-selections
-          (copy-feature-values ordered-selections))
-    (cons 'feature-ids (copy-feature-values feature-ids))
-    (cons 'diagnostics (copy-feature-values diagnostics)))))
+(def (feature-activation-plan (profile :~ object?) (status : :symbol) (ordered-selections : :list)
+                              (feature-ids : :list) (diagnostics : :list))
+  (.o (kind := 'feature-activation-plan)
+      (profile := profile)
+      (profile-id := (.ref profile 'profile-id))
+      (status := status)
+      (ordered-selections := (copy-feature-values ordered-selections))
+      (feature-ids := (copy-feature-values feature-ids))
+      (diagnostics := (copy-feature-values diagnostics))))
+
+(def +feature-projection-request-kind+
+  'yuanxu.feature-projection-request.v1)
+
+(def (feature-projection-request request-id projection-id schema-id)
+  (.o (kind := +feature-projection-request-kind+)
+      (schema-version := 1)
+      (request-id := request-id)
+      (projection-id := projection-id)
+      (schema-id := schema-id)))
+
+(def (feature-projection-request? value) => :boolean
+  (if (with-catch
+        (lambda (_failure) #f)
+        (lambda ()
+          (and (object? value)
+               (eq? (.ref value 'kind) +feature-projection-request-kind+)
+               (.ref value 'request-id)
+               (.ref value 'projection-id)
+               (.ref value 'schema-id)
+               #t)))
+    #t #f))
+
+(defrules defpoo-feature-projection-request
+  (request-id projection-id schema-id)
+  ((_ binding
+      (request-id semantic-id)
+      (projection-id case-projection-id)
+      (schema-id projection-schema-id))
+   (def binding
+     (feature-projection-request
+      semantic-id case-projection-id projection-schema-id))))

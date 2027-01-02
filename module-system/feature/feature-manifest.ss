@@ -4,7 +4,8 @@
 
 ;;; Boundary: immutable feature manifest values with construction-only indexing;
 ;;; activation ordering and dependency resolution remain resolver-owned.
-(import (only-in :std/list/list fold map)
+(import (only-in :gerbil/runtime/hash Table)
+        (only-in :std/list/list fold map)
         (only-in :std/hash/misc
                  hash-key?
                  hash-put!
@@ -28,40 +29,37 @@
 (def feature-manifest-index-storage-slot
   (gensym 'feature-manifest-index-storage))
 
-;; : (-> HashTable Integer PooFeatureManifestIndex)
-(def (feature-manifest-index-object storage size)
+(def (feature-manifest-index-object (storage :- (Table :t :t)) (size : :integer))
   (object<-alist
    `((kind . feature-manifest-index)
      (size . ,size)
      (,feature-manifest-index-storage-slot . ,storage))))
 
-;; : (-> PooFeatureManifestIndex Symbol MaybeFeatureManifest)
 (def (feature-manifest-index-ref index feature-id)
-  (hash-ref (.ref index feature-manifest-index-storage-slot)
+  (using ((index :~ object?) (feature-id : :symbol))
+    (hash-ref (.ref index feature-manifest-index-storage-slot)
             feature-id
-            #f))
+            #f)))
 
-;; : (-> FeatureDescriptor PooFeatureManifest)
-(def (feature-manifest descriptor)
-  (object<-alist
-   `((kind . feature-manifest)
-     (schema-version . ,(.ref descriptor 'schema-version))
-     (feature-id . ,(.ref descriptor 'feature-id))
-     (owner-module-id . ,(.ref descriptor 'owner-module-id))
-     (category . ,(.ref descriptor 'category))
-     (requires . ,(.ref descriptor 'requires))
-     (optional-requires . ,(.ref descriptor 'optional-requires))
-     (conflicts . ,(.ref descriptor 'conflicts))
-     (option-schemas . ,(.ref descriptor 'option-schemas))
-     (components . ,(.ref descriptor 'components))
-     (policy-contributions . ,(.ref descriptor 'policy-contributions))
-     (strategy-contributions . ,(.ref descriptor 'strategy-contributions))
-     (adapter-requirements . ,(.ref descriptor 'adapter-requirements))
-     (projections . ,(.ref descriptor 'projections)))))
+(def (feature-manifest (descriptor :~ object?))
+  (.o (kind := 'feature-manifest)
+      (schema-version := (.ref descriptor 'schema-version))
+      (feature-id := (.ref descriptor 'feature-id))
+      (owner-module-id := (.ref descriptor 'owner-module-id))
+      (category := (.ref descriptor 'category))
+      (requires := (.ref descriptor 'requires))
+      (optional-requires := (.ref descriptor 'optional-requires))
+      (conflicts := (.ref descriptor 'conflicts))
+      (option-schemas := (.ref descriptor 'option-schemas))
+      (components := (.ref descriptor 'components))
+      (policy-contributions := (.ref descriptor 'policy-contributions))
+      (strategy-contributions := (.ref descriptor 'strategy-contributions))
+      (adapter-requirements := (.ref descriptor 'adapter-requirements))
+      (projections := (.ref descriptor 'projections))))
 
-;; : (-> PooFeatureManifest [Alist] [Alist])
 (def (feature-manifest-option-diagnostics manifest diagnostics)
-  (let ((feature-id (.ref manifest 'feature-id))
+  (using ((manifest :~ object?) (diagnostics : :list))
+    (let ((feature-id (.ref manifest 'feature-id))
         (seen (make-hash-table-eq)))
     (let loop ((schemas (.ref manifest 'option-schemas))
                (diagnostics diagnostics))
@@ -79,12 +77,11 @@
              (begin
                (hash-put! seen option-id #t)
                (loop rest diagnostics)))))
-        ([] diagnostics)))))
+        ([] diagnostics))))))
 
 ;;; Construction fold owns the only index mutation; the accumulator remains a
 ;;; plain value carrying manifests, diagnostics, and the unique identity count.
-;; : (-> HashTable FeatureDescriptor ManifestFoldState ManifestFoldState)
-(def (feature-manifest-fold-step storage descriptor state)
+(def (feature-manifest-fold-step (storage :- (Table :t :t)) (descriptor :~ object?) (state : :list))
   (let* ((manifests (car state))
          (diagnostics (cadr state))
          (index-size (caddr state))
@@ -97,9 +94,9 @@
           (feature-manifest-option-diagnostics manifest diagnostics)
           (if new-identity? (+ index-size 1) index-size))))
 
-;; : (-> [FeatureDescriptor] (values [FeatureManifest] [Diagnostic] FeatureManifestIndex))
 (def (feature-manifests+diagnostics descriptors)
-  (let* ((storage (make-hash-table-eq))
+  (using (descriptors : :list)
+    (let* ((storage (make-hash-table-eq))
          (state
           (fold
            (lambda (descriptor state)
@@ -108,10 +105,9 @@
            descriptors)))
     (values (reverse (car state))
             (reverse (cadr state))
-            (feature-manifest-index-object storage (caddr state)))))
+            (feature-manifest-index-object storage (caddr state))))))
 
-;; : (-> Symbol [FeatureDescriptor] PooFeatureManifestBundle)
-(def (feature-manifest-bundle bundle-id descriptors)
+(def (feature-manifest-bundle (bundle-id : :symbol) (descriptors : :list))
   (let-values (((manifests structural-diagnostics manifest-index)
                 (feature-manifests+diagnostics descriptors)))
     (let* ((selections (map feature-selection descriptors))
@@ -121,23 +117,19 @@
             (append (.ref activation-plan 'diagnostics)
                     structural-diagnostics))
            (status (if (null? diagnostics) 'ready 'rejected)))
-      (object<-alist
-       `((kind . feature-manifest-bundle)
-         (schema-version . 1)
-         (bundle-id . ,bundle-id)
-         (descriptors . ,descriptors)
-         (manifests . ,manifests)
-         (manifest-index . ,(if (eq? status 'ready)
-                              manifest-index
-                              #f))
-         (activation-plan . ,activation-plan)
-         (feature-ids . ,(.ref activation-plan 'feature-ids))
-         (status . ,status)
-         (accepted? . ,(eq? status 'ready))
-         (diagnostics . ,diagnostics))))))
+      (.o (kind := 'feature-manifest-bundle)
+          (schema-version := 1)
+          (bundle-id := bundle-id)
+          (descriptors := descriptors)
+          (manifests := manifests)
+          (manifest-index := (if (eq? status 'ready) manifest-index #f))
+          (activation-plan := activation-plan)
+          (feature-ids := (.ref activation-plan 'feature-ids))
+          (status := status)
+          (accepted? := (eq? status 'ready))
+          (diagnostics := diagnostics)))))
 
-;; : (-> PooFeatureManifestBundle Symbol MaybeFeatureManifest)
-(def (feature-manifest-bundle-ref bundle feature-id)
+(def (feature-manifest-bundle-ref (bundle :~ object?) (feature-id : :symbol))
   (let ((index (.ref bundle 'manifest-index)))
     (if index
       (feature-manifest-index-ref index feature-id)
@@ -145,15 +137,13 @@
              (.ref bundle 'bundle-id)
              (.ref bundle 'diagnostics)))))
 
-;; : (-> PooFeatureManifestBundle Symbol PooFeatureManifest)
-(def (require-feature-manifest-bundle-ref bundle feature-id)
+(def (require-feature-manifest-bundle-ref (bundle :~ object?) (feature-id : :symbol))
   (or (feature-manifest-bundle-ref bundle feature-id)
       (error "feature manifest not found in bundle"
              (.ref bundle 'bundle-id)
              feature-id)))
 
-;; : (-> PooFeatureManifestBundle PooFeatureManifestBundle)
-(def (require-valid-feature-manifest-bundle bundle)
+(def (require-valid-feature-manifest-bundle (bundle :~ object?))
   (if (.ref bundle 'accepted?)
     bundle
     (error "feature manifest bundle rejected"
