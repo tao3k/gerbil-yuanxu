@@ -1,15 +1,16 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 ;;; Make output inventory/completion only; no publication or signing authority.
 (import (only-in :gerbil/expander core-read-module/sexp)
-        (only-in :std/string/path path-force-extension)
+        (only-in :std/string/path path-default-extension path-force-extension)
         (only-in "./program-products.ss" program-path program-identity?)
         (only-in :std/os/flock open-output-file/lock)
         (only-in :std/os/device device-close)
-        (only-in :tao3k/yuanxu/module-system/source/observations module-source-type module-source-measure-operation))
+        (only-in :tao3k/yuanxu/module-system/source/observations
+                 module-source-name? module-source-type module-source-measure-operation))
 (export artifact-files require-build-products! require-build-interface! build-output-directory
         call-with-selected-output-lock selected-output-source-directory
         current-build-output-directory current-build-source-directory current-build-compiler-options
-        static-product-path)
+        static-product-path clean-selected-outputs! clean-build-spec-outputs!)
 
 ;; The output directory is an invocation parameter, not an approval.
 (def current-build-output-directory (make-parameter #f))
@@ -152,3 +153,48 @@
           (error "build-required: selected program is missing or not executable" path))
         (set! files (cons path files)))) programs)
   (list-sort string<? files))
+
+(def (clean-selected-outputs! (identities : :list) (library : :string) (gerbil-clean : :procedure := void))
+  (def root (path-strip-trailing-directory-separator (path-expand library)))
+  (def (check-parent! directory)
+    (def parent (path-strip-trailing-directory-separator directory))
+    (unless (equal? parent root)
+      (check-parent! (path-directory parent))
+      (let (kind (module-source-type parent))
+        (unless (or (not kind) (eq? kind 'directory))
+          (error "selected output parent is not a directory" parent)))))
+  (for-each
+    (lambda (identity)
+      (unless (and (symbol? identity)
+                   (andmap module-source-name? (string-split (symbol->string identity) #\/)))
+        (error "invalid clean module identity" identity))
+      (check-parent! (path-directory (path-expand (symbol->string identity) root))))
+    identities)
+  (let (kind (module-source-type root))
+    (unless (or (not kind) (eq? kind 'directory))
+      (error "selected output root is not a directory" root)))
+  (check-parent! (path-expand "static" root))
+  (def files (artifact-files identities root #f))
+  (for-each
+    (lambda (path)
+      (unless (eq? (module-source-type path) 'regular)
+        (error "selected compiler output is not a regular file" path)))
+    files)
+  (gerbil-clean)
+  (for-each (lambda (path)
+              (when (file-exists? path)
+                (displayln "... remove " path)
+                (delete-file path)))
+            files))
+
+(def (clean-build-spec-outputs! (spec : :list) (source-root : :string) (library : :string)
+                                (gerbil-clean : :procedure := void))
+  (def (library-id name)
+    (def source (path-expand (path-default-extension name ".ss") source-root))
+    (let-values (((_prelude id _namespace _body) (core-read-module/sexp source))) id))
+  (def (identities row)
+    (match row
+      ((? string? name) (list (library-id name)))
+      ([gxc: name . _] (list (library-id name)))
+      (else '())))
+  (clean-selected-outputs! (apply append (map identities spec)) library gerbil-clean))

@@ -4,16 +4,17 @@
 ;;; This owner deliberately imports only the Gerbil. It can discover the Core
 ;;; build-tool closure before any application Module has been compiled.
 (import (only-in :gerbil/runtime/table raw-table-ref)
+        (only-in :gerbil/runtime/loader __modules)
         (only-in :gerbil/expander core-import-module current-expander-context make-top-context
                  current-expander-module-import expander-context-id expander-context-table
-                 core-resolve-library-module-path
+                 core-resolve-library-module-path syntax-e
                  module-context? module-context-import module-context-path module-context-export
                  core-context-prelude prelude-context? prelude-context-import
                  prelude-context-path __module-registry
                  module-import? module-import-source module-export? module-export-context
                  module-export-name module-export-phi module-export-key
                  import-set? import-set-source syntax-binding? import-binding?)
-        (only-in "../source/module-scan.ss"
+        (only-in :tao3k/yuanxu/module-system/epoch/scanner
                  module-source-unit? module-source-unit-identity module-source-unit-deps
                  module-source-unit-unknown-heads module-source-unit-local-import-macro?
                  module-source-unit-dynamic-import? module-source-unit-reexports-imports?
@@ -122,18 +123,40 @@
                           exclude: (excluded '()))
   (library-spec root package entries admit-context excluded identity (make-hash-table-eq)))
 
+;; Never re-evaluate an already-loaded native compiled module from `.ss`
+;; source during closure discovery: overwriting live compiled Gambit globals
+;; with interpreted closures violates Gerbil v0.19.1 `##fast-call` fixed-entry
+;; invariants and corrupts running runtime state. Callers still resolve the
+;; local `.ss` path via `(resolve-package (expander-context-id ctx))` and
+;; admit its bytes directly from disk.
+(def (live-compiled-module-context (id : :symbol))
+  (let ((ctx (hash-get __module-registry id)))
+    (and (module-context? ctx)
+         (string? (module-context-path ctx))
+         (string-suffix? ".ssi" (module-context-path ctx))
+         (let* ((idstr (symbol->string id))
+                (rt0 (hash-get __modules (string-append idstr "~0")))
+                (rt  (hash-get __modules idstr)))
+           (and (or (eq? rt0 'builtin)
+                    (and (string? rt0) (not (string-suffix? ".scm" rt0)))
+                    (eq? rt 'builtin)
+                    (and (string? rt) (not (string-suffix? ".scm" rt))))
+                ctx)))))
+
 (def (package-library-spec/source-context (root : :string) (package : :symbol) (entries : :list) (admit-context : :procedure) (source-context : :procedure)
                                           seen: (seen (make-hash-table-eq)))
   (def importer (current-expander-module-import))
   ;; Resolve this package before expansion can execute an obsolete native
-  ;; initializer. The normal resolver authenticates the source header; the
-  ;; caller's admission and import hook remain active.
+  ;; initializer, while preserving already-live compiled runtime modules.
   (parameterize
       ((current-expander-module-import
         (lambda (path (reload? #f))
           (def identity (module-build-import-identity path))
-          (def source (and identity (module-build-library-source-path identity root)))
-          (importer (or source path) reload?))))
+          (def live (and identity (not reload?) (live-compiled-module-context identity)))
+          (if live
+            live
+            (let (source (and identity (module-build-library-source-path identity root)))
+              (importer (or source path) reload?))))))
     (library-spec root package entries admit-context '() source-context seen)))
 
 (def (library-spec root package entries admit-context excluded source-context seen)
@@ -321,9 +344,16 @@
     (parameterize
         ((current-expander-module-import
           (lambda (path (reload? #f))
-            (def id (module-build-import-identity path))
-            (def resolved (and id (resolve-package id)))
-            (importer (if resolved (car resolved) path) reload?))))
+            (def raw (syntax-e path))
+            (def id
+              (or (module-build-import-identity path)
+                  (and (string? raw) (string-suffix? ".ss" raw) (file-exists? raw)
+                       (module-source-unit-identity (scan-file (path-normalize raw))))))
+            (def live (and id (not reload?) (live-compiled-module-context id)))
+            (if live
+              live
+              (let (resolved (and id (resolve-package id)))
+                (importer (if resolved (car resolved) path) reload?))))))
       (let ((ctx (core-import-module canonical)))
         (for-each
           (lambda (raw)
@@ -559,7 +589,7 @@
   (append '(:tao3k/yuanxu/module-system/building/build-projection)
           role-language-roots
           '(:tao3k/yuanxu/module-system/building/interface
-            :tao3k/yuanxu/module-system/building/configuration-source)
+            :tao3k/yuanxu/module-system/source/configuration-source)
           shared-library-roots))
 (def reader-roots
   (append '(:tao3k/yuanxu/module-system/source/reader) role-language-roots shared-library-roots))
@@ -621,8 +651,12 @@
           ((current-expander-context (make-top-context))
            (current-expander-module-import
             (lambda (path (reload? #f))
-              (let* ((context (gerbil-import path reload?)) (source (source-for context)))
-                (if (and source (not (equal? (path-normalize source) (path-normalize (module-context-path context)))))
+              (let* ((context (gerbil-import path reload?))
+                     (cid (and (module-context? context) (expander-context-id context)))
+                     (source (source-for context)))
+                (if (and source
+                         (not (and cid (not reload?) (live-compiled-module-context cid)))
+                         (not (equal? (path-normalize source) (path-normalize (module-context-path context)))))
                   (gerbil-import source reload?) context)))))
         (let (walk-seen (make-hash-table-eq))
           (for-each

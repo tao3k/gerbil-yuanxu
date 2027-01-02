@@ -11,7 +11,7 @@
         (only-in :tao3k/yuanxu/module-system/source/build-binding
                  current-module-ffi-build current-module-build-selection current-module-build-phase?)
         (only-in :tao3k/yuanxu/module-system/epoch/cache
-                 epoch-lookup-build-spec epoch-now-seconds raw-stamps-all-current?)
+                 epoch-now-seconds raw-stamps-all-current?)
         (only-in :tao3k/yuanxu/module-system/building/products
                  build-output-directory
                  current-build-source-directory call-with-selected-output-lock)
@@ -55,11 +55,11 @@
 (def test-source-projector
   (module-binding-action "tao3k/yuanxu/module-system/source/build" 'module-test-source-spec))
 (def test-discovery
-  (module-binding-action "tao3k/yuanxu/module-system/building/test-projection" 'module-test-projection))
+  (module-binding-action "tao3k/yuanxu/module-system/testing/projection" 'module-test-projection))
 (def test-layout-admitter
-  (module-binding-action "tao3k/yuanxu/module-system/building/test-projection" 'admit-module-test-layout!))
+  (module-binding-action "tao3k/yuanxu/module-system/testing/projection" 'admit-module-test-layout!))
 (def test-file-source
-  (module-binding-action "tao3k/yuanxu/module-system/building/test-projection" 'module-test-file-source))
+  (module-binding-action "tao3k/yuanxu/module-system/testing/projection" 'module-test-file-source))
 
 ;; Init exports inert values. Source preparation begins only on demand.
 ;; One init module owns one source epoch; changed input requires a fresh session.
@@ -490,40 +490,22 @@
         (when (not has-command?)
           (ensure-dependencies! #f #f (pair? retained)))
         (let* ((init-norm (path-normalize init-file))
-               (hit (module-source-measure-operation 'epoch-spec-lookup
+               (projected
+                (with-input-context #f
+                  (lambda ()
+                    (call-with-build-source-fallbacks (list root)
                       (lambda ()
-                        (epoch-lookup-build-spec init-norm declaration command-datum retained)))))
-          (if hit
+                        (module-source-measure-operation 'v2-build-spec-project
+                          (lambda ()
+                            (v2-build-spec-projector
+                              (list init-norm declaration command retained command-datum)))))
+                      refuse-input-context!)))))
+          (if projected
             (begin
-              (when record-stamps? (set! fast-spec-stamps (.ref hit 'stamps)))
-              (.ref hit 'spec))
-            (let ((projected
-                   (with-input-context #f
-                     (lambda ()
-                       (call-with-build-source-fallbacks (list root)
-                         (lambda ()
-                           (module-source-measure-operation 'v2-build-spec-project
-                             (lambda ()
-                               (v2-build-spec-projector
-                                 (list init-norm declaration command retained command-datum)))))
-                         refuse-input-context!)))))
-              (if projected
-                (begin
-                  (when record-stamps? (set! fast-spec-stamps (.ref projected 'stamps)))
-                  (.ref projected 'spec))
-                (fallback!))))))))
-  (def window-hidden-slots '(__std-make-spec no-applicable-method .fallback-handler))
-  (def window-build-protocol
-    (.o fallback-slot-present?:
-        (lambda (self slot)
-          (and (not (memq slot window-hidden-slots))
-               (.slot? (.ref self '.fallback-handler) slot)))
-        fallback-slot-names:
-        (lambda (self names)
-          (filter (lambda (slot) (not (memq slot window-hidden-slots)))
-            (append names
-                    (filter (lambda (slot) (not (memq slot names)))
-                            (.all-slots (.ref self '.fallback-handler))))))))
+              (when record-stamps? (set! fast-spec-stamps (.ref projected 'stamps)))
+              (.ref projected 'spec))
+            (fallback!))))))
+  (def window-hidden-slots '(__std-make-spec no-applicable-method))
   (def (window-mount-root-path mount)
     ;; Extract the declared directory string for `mount` directly from `declaration`
     ;; without loading the linker, so demanding a mounted window with a missing
@@ -544,25 +526,46 @@
        (else (lp (cdr rest))))))
   (def (window-namespace mount)
     ;; Namespace reads retain the mounted directory's ordinary admission and
-    ;; reflection lazily via POO `fallback-to`, so demanding `__std-make-spec`
-    ;; never forces eager runtime module linking of unrelated windows.
+    ;; reflection lazily via a lexical delegate thunk (never exposing an own
+    ;; `.fallback-handler` slot on the namespace object), so demanding
+    ;; `__std-make-spec` never forces eager runtime module linking of unrelated windows.
     (using (mount : :symbol)
       (unless compiled
         (let ((mroot (window-mount-root-path mount)))
           (when mroot (file-info mroot #t))))
+      (def delegate-value #f)
+      (def delegate-ready? #f)
+      (def (resolve-delegate!)
+        (unless delegate-ready?
+          (set! delegate-value
+            (without-observation (lambda () (.ref (module-namespace) mount))))
+          (set! delegate-ready? #t))
+        delegate-value)
       (make-object
-        supers: (list (fallback-to (lambda ()
-                                     (without-observation
-                                       (lambda () (.ref (module-namespace) mount))))
-                                   reserved: '(__std-make-spec)))
-        protocol: window-build-protocol
+        protocol:
+        (.o fallback-slot-present?:
+            (lambda (_self slot)
+              (and (not (memq slot window-hidden-slots))
+                   (.slot? (resolve-delegate!) slot)))
+            fallback-slot-names:
+            (lambda (_self names)
+              (filter (lambda (slot) (not (memq slot window-hidden-slots)))
+                (append names
+                        (filter (lambda (slot) (not (memq slot names)))
+                                (.all-slots (resolve-delegate!)))))))
         slots:
         (list (cons '__std-make-spec
                 ($thunk-slot-spec
                   (lambda ()
                     (without-observation
                       (lambda ()
-                        (fast-build-spec '() (list mount) #f #f #f))))))))))
+                        (fast-build-spec '() (list mount) #f #f #f))))))
+              (cons 'no-applicable-method
+                ($constant-slot-spec
+                  (lambda (_self slot)
+                    (if (memq slot window-hidden-slots)
+                      (error "hidden window namespace slot" slot)
+                      (.ref (resolve-delegate!) slot)))))))))
   (def (module-namespace (mount #f))
     (cond
       (mount (window-namespace mount))

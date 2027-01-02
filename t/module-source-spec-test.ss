@@ -64,7 +64,7 @@
           source-roots: (list (path-expand "../.." root)) make-source: root))))
 
 (def (check-selected-source-spec! lib)
-  (check-equal? (file-exists? (path-expand "lib/tao3k/yuanxu" (getenv "GERBIL_PATH"))) #f)
+  (check-equal? (file-exists? (path-expand "tao3k/yuanxu" lib)) #f)
   ;; The author-facing declaration stays byte-for-byte unchanged.
   (check-equal? (module-source-read (path-expand "modules/json-schema/interface.ss" root))
                 (module-source-read (path-expand "modules/json-schema/interface.ss" owner)))

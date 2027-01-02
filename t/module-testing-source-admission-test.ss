@@ -5,7 +5,7 @@
         (only-in :std/error Error? Error-message)
         (only-in :gerbil/expander/ast SyntaxError? SyntaxError-message)
         (only-in :tao3k/yuanxu/module-system/interface yuanxu-load-modules)
-        (only-in :tao3k/yuanxu/module-system/building/test-projection module-test-projection)
+        (only-in :tao3k/yuanxu/module-system/testing/projection module-test-projection)
         (only-in :tao3k/yuanxu/module-system/source/reader module-publication-reader)
         (only-in :tao3k/yuanxu/module-system/source/admission current-module-source-observer
                  yuanxu-default-module-style-policy)

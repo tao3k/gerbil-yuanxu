@@ -6,7 +6,7 @@
         (only-in :gerbil/expander eval-syntax current-expander-context make-top-context)
         (only-in :tao3k/yuanxu/observability/testing-case yuanxu-test-case)
         (only-in :tao3k/yuanxu/module-system/source/preparation yuanxu-prepare-module-build-source)
-        (only-in :tao3k/yuanxu/module-system/building/configuration-source yuanxu-configuration-source))
+        (only-in :tao3k/yuanxu/module-system/source/configuration-source yuanxu-configuration-source))
 (export module-config-role-test)
 (def (assert name value)
   (unless value (error "assertion failed" name))

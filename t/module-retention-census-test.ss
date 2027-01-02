@@ -13,7 +13,7 @@
         (only-in :clan/poo/mop ClosEffectiveMethod ClosInvocationFrame)
         (only-in :tao3k/yuanxu/t/qualification/module-scale/fixture DeclarationFixture)
         (only-in :tao3k/yuanxu/module-system/source/role-forms module-init-export-name)
-        (only-in :tao3k/yuanxu/module-system/building/test-observation ModuleTestingProfile.)
+        (only-in :tao3k/yuanxu/observability/testing-observation ModuleTestingProfile.)
         (only-in :tao3k/yuanxu/observability/memory yuanxu-debug-memory-snapshot yuanxu-debug-cpu-microseconds)
         (only-in :tao3k/yuanxu/observability/testing-fixture yuanxu-test-fixture)
         (only-in :tao3k/yuanxu/module-system/source/admission current-module-source-observer

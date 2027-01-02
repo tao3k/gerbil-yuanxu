@@ -5,6 +5,7 @@
 (import :std/test :clan/poo/object
         (only-in :std/source this-source-file)
         (only-in :std/misc/ports read-all-as-string)
+        (only-in :gerbil/runtime/error Error?)
         (only-in :gerbil/expander core-import-module module-context-path)
         (only-in :gerbil/runtime list-modules)
         (rename-in :compiled-namespace-client/compiled-bindings/only
@@ -58,14 +59,18 @@
         (lambda () (write-text file (string-append original "\n;; changed compiled test input\n")))
         (lambda () (check-exception ((.get tests admit-current)) error?))
         (lambda () (write-text file original))))
-    (test-case "compiled reads recheck init while a captured value stays a snapshot"
+    (test-case "compiled source-bound test reads recheck init while compiled namespace stays a snapshot"
       (def captured (only-namespace))
+      (def tests (only-atomic))
       (def file (path-expand "init.ss" root))
       (def original (call-with-input-file file read-all-as-string))
       (dynamic-wind
         (lambda () (write-text file (string-append original "\n;; changed compiled init input\n")))
         (lambda ()
-          (check-exception (only-namespace) error?)
-          (check-exception (renamed-namespace) error?)
+          (check-exception (only-atomic) Error?)
+          (check-exception (renamed-atomic) Error?)
+          (check-exception ((.get tests admit-current)) Error?)
+          (check-equal? (eq? captured (only-namespace)) #t)
+          (check-equal? (eq? captured (renamed-namespace)) #t)
           (check-equal? (.slot? captured 'json-schema) #t))
         (lambda () (write-text file original))))))

@@ -5,7 +5,7 @@ build:
 
 # Keep native clean and explicitly remove only the selected library remnants.
 clean:
-    {{ yuanxu_clean_env }} timeout --signal=TERM --kill-after=5s 600s gxi {{ gerbil_test_runtime_options }} build.ss spec | {{ yuanxu_clean_env }} timeout --signal=TERM --kill-after=5s 600s gxi {{ gerbil_test_runtime_options }} dev/gerbil/clean-outputs.ss "$PWD" "{{ yuanxu_clean_path }}/lib" gerbil clean
+    {{ yuanxu_clean_env }} timeout --signal=TERM --kill-after=5s 600s gxi {{ gerbil_test_runtime_options }} build.ss spec | {{ yuanxu_clean_env }} timeout --signal=TERM --kill-after=5s 600s gxi {{ gerbil_test_runtime_options }} -e '(import (only-in :tao3k/yuanxu/module-system/building/products clean-build-spec-outputs!) (only-in :std/misc/process run-process)) (clean-build-spec-outputs! (read) "$PWD" "{{ yuanxu_clean_path }}/lib" (lambda () (run-process (list "gerbil" "clean") stdin-redirection: #f stdout-redirection: #f)))'
 
 # Native source-only Core build in an explicit private output environment.
 # Keep the ordinary build.ss dispatcher and its existing 300-second budget.
@@ -30,7 +30,7 @@ compile-slot-read-costs directory file:
     export CORE_REPLAY_COMPILE_FILE="{{ file }}"
     (cd "$CORE_REPLAY_ROOT/source/clan/poo"; rg --files -0 -g '*.ss' -g '*.scm' | sort -z | xargs -0 shasum -a 256) > "$CORE_REPLAY_ROOT/dependency-source.sha256"
     log="$(mktemp "$CORE_REPLAY_ROOT/cost-compile-XXXXXX.log")"
-    GERBIL_LOADPATH="$CORE_REPLAY_ROOT/lib:$CORE_REPLAY_ROOT/source:$(pwd):$HOME/.gerbil/lib" env -u SDKROOT timeout --foreground --signal=TERM --kill-after=5s 120s gxi {{ gerbil_test_runtime_options }} t/qualification/slot-read-replay/compile.ss > "$log" 2>&1
+    GERBIL_LOADPATH="$CORE_REPLAY_ROOT/lib:$CORE_REPLAY_ROOT/source:$(pwd):${GERBIL_PATH:-$PWD/.gerbil}/lib" env -u SDKROOT timeout --foreground --signal=TERM --kill-after=5s 120s gxi {{ gerbil_test_runtime_options }} t/qualification/slot-read-replay/compile.ss > "$log" 2>&1
 
 # Process-local compiler lowering; production Gerbil/source untouched.
 compile-mop-store-boundary directory:
@@ -41,7 +41,7 @@ compile-mop-store-boundary directory:
     export GERBIL_PATH="${GERBIL_PATH:-$(pwd)/.gerbil}"
     export GERBIL_LOADPATH="$CORE_STORE_ROOT/lib${GERBIL_LOADPATH:+:$GERBIL_LOADPATH}:$GERBIL_PATH/lib"
     shasum -a 256 t/qualification/mop-state/compile-store-boundary.ss t/qualification/mop-state/store-policy.ss t/qualification/mop-state/unlowered-store.ss t/qualification/mop-state/precompiled-stores.ss t/mop-store-boundary-test.ss t/qualification/mop-state/store-boundary-driver.ss "$GERBIL_PATH/lib/clan/poo/object~0.scm" > "$CORE_STORE_ROOT/inputs.sha256"
-    env -u SDKROOT timeout --signal=TERM --kill-after=5s 120s gerbil env gxi {{ gerbil_test_runtime_options }} t/qualification/mop-state/compile-store-boundary.ss
+    env -u SDKROOT timeout --signal=TERM --kill-after=5s 120s gxi {{ gerbil_test_runtime_options }} t/qualification/mop-state/compile-store-boundary.ss < /dev/null
     just build-mop-store-boundary-runtime "$CORE_STORE_ROOT"
 
 build-mop-store-boundary-runtime directory:
@@ -61,7 +61,7 @@ build-mop-store-boundary-runtime directory:
     shasum -a 256 "$gerbil_home/lib/gerbil/runtime/mop~0.scm" "$gerbil_home/lib/_gambit#.scm" "$gerbil_home/lib/_thread#.scm" "$gerbil_home/include/gambit.h" > "$CORE_STORE_ROOT/gerbil-inputs.sha256"
     env -u SDKROOT timeout --signal=TERM --kill-after=5s 120s "$gerbil_home/bin/gsc" {{ gerbil_test_runtime_options }} -dynamic -o "$CORE_STORE_ROOT/store-runtime.o1" "${gsc_features[@]}" "$CORE_STORE_ROOT/store-runtime.scm"
     env -u SDKROOT timeout --signal=TERM --kill-after=5s 120s "$gerbil_home/bin/gsc" {{ gerbil_test_runtime_options }} -dynamic -o "$CORE_STORE_ROOT/loader-runtime.o1" "${gsc_features[@]}" "$CORE_STORE_ROOT/loader-runtime.scm"
-    env -u SDKROOT timeout --signal=TERM --kill-after=5s 120s gerbil env gxi {{ gerbil_test_runtime_options }} t/qualification/mop-state/seal-artifact-closure.ss
+    env -u SDKROOT timeout --signal=TERM --kill-after=5s 120s gxi {{ gerbil_test_runtime_options }} t/qualification/mop-state/seal-artifact-closure.ss < /dev/null
 
 compile-build-publication directory:
     #!/usr/bin/env bash
@@ -70,7 +70,7 @@ compile-build-publication directory:
     export CORE_BUILD_PUBLICATION_LIB="{{ directory }}/lib"
     export GERBIL_PATH="${GERBIL_PATH:-$(pwd)/.gerbil}"
     export GERBIL_LOADPATH="$CORE_BUILD_PUBLICATION_LIB:$(pwd)${GERBIL_LOADPATH:+:$GERBIL_LOADPATH}:$GERBIL_PATH/lib"
-    env -u SDKROOT timeout --signal=TERM --kill-after=5s 120s gerbil env gxi {{ gerbil_test_runtime_options }} t/qualification/build-publication/compile.ss
+    env -u SDKROOT timeout --signal=TERM --kill-after=5s 120s gxi {{ gerbil_test_runtime_options }} t/qualification/build-publication/compile.ss < /dev/null
 
 # Reuse an owned, previously qualified Core closure; compile changed source units.
 # This is a separate gate, not a pass of the monolithic 47-unit compile deadline.

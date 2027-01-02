@@ -3,7 +3,7 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 ;;; Selected Graph/runtime test demand -> observed compiler inputs. No compilation or execution.
 (import (only-in :tao3k/yuanxu/module-system/source/link call-with-linked-prepared-guards)
-        (only-in :tao3k/yuanxu/module-system/building/configuration-source configuration-request-current/owned)
+        (only-in :tao3k/yuanxu/module-system/source/configuration-source configuration-request-current/owned)
         (only-in :gerbil/expander current-expander-context make-top-context eval-syntax
                  core-import-module __module-registry expander-context-id module-context-path
                  core-read-module core-expand-module-begin make-module-context
@@ -35,7 +35,7 @@
         (only-in :tao3k/yuanxu/module-system/feature/capability-model feature-projection-request?)
         (only-in :tao3k/yuanxu/module-system/source/build-binding
                  current-module-build-phase? current-module-build-selection)
-        (only-in :tao3k/yuanxu/module-system/building/package write-selected-package))
+        (only-in :tao3k/yuanxu/ops/selected-package-writer write-selected-package))
 (export module-test-source-spec module-build-graph module-build-graph/linked unique-build-inputs retained-build-entries ExternalPackageContributionContract BuildSpecContract
         BuildPublicationContract module-build-admit-context!
         module-build-package-inputs-current! module-build-package-source-check

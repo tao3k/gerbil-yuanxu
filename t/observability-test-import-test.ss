@@ -50,7 +50,7 @@
       (for-each
         (lambda (id) (check-equal? (memq id identities) #f))
         '(tao3k/yuanxu/observability/debug tao3k/yuanxu/observability/slot-debug
-          tao3k/yuanxu/module-system/building/test-observation
+          tao3k/yuanxu/observability/testing-observation
           clan/poo/debug))
       ;; Memory policy/receipt Contracts use Types after the refactor.
       ;; No additional Type family may enter beyond those required contracts.

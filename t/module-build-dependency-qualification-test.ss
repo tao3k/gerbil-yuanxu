@@ -5,7 +5,9 @@
 (import :std/test
         (only-in :clan/poo/object .get .call)
         (only-in :std/source this-source-file)
-        (only-in :gerbil/expander core-import-module expander-context-id core-read-module/sexp)
+        (only-in :gerbil/expander core-import-module expander-context-id core-read-module/sexp
+                 core-resolve-library-module-path)
+        (only-in :gerbil/runtime/loader load-path set-load-path!)
         (only-in :tao3k/yuanxu/module-system/building/source-closure for-each-build-module)
         (only-in "./qualification/module-testing/fixtures.ss" selection-fixture))
 (export module-build-dependency-qualification-test test-setup! test-cleanup!)
@@ -27,12 +29,17 @@
           (when (and (symbol? id) (string-prefix? "clan/poo/" (symbol->string id)))
             (hash-put! seen id #t))))
       (check-equal? (> (hash-length seen) 0) #t)
-      (hash-for-each
-        (lambda (id _)
-          (def path (path-expand (string-append "lib/" (symbol->string id) ".ssi") state))
-          (check-equal? (file-exists? path) #t)
-          (let-values (((_prelude actual _namespace _body) (core-read-module/sexp path)))
-            (check-equal? actual id))) seen)
+      (def state-lib (path-normalize (path-expand "lib" state)))
+      (def saved-path (load-path))
+      (dynamic-wind
+        (lambda () (set-load-path! (cons state-lib saved-path)))
+        (lambda ()
+          (hash-for-each
+            (lambda (id _)
+              (def path (core-resolve-library-module-path (string->symbol (string-append ":" (symbol->string id)))))
+              (check-equal? (and (string? path) (string-suffix? ".ssi" path) (file-exists? path)) #t)
+              (let-values (((_prelude actual _namespace _body) (core-read-module/sexp path)))
+                (check-equal? actual id))) seen))
+        (lambda () (set-load-path! saved-path)))
       ;; This is readiness, not another partial gerbil-poo build or ABI proof.
-      (check-equal? (file-exists? (path-expand "lib/tao3k/yuanxu" state)) #f)
-      (check-equal? (file-exists? (path-expand "lib/tao3k/yuanxu" state)) #f))))
+      (check-equal? (file-exists? (path-expand "tao3k/yuanxu" state-lib)) #f))))

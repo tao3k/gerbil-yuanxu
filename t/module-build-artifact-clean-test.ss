@@ -4,7 +4,8 @@
         (only-in :std/error Error?)
         (only-in :std/io/tempfile call-with-temporary-directory)
         (only-in :tao3k/yuanxu/observability/testing-case yuanxu-test-case)
-        (only-in "../dev/gerbil/clean-outputs.ss" clean-selected-outputs!))
+        (only-in :tao3k/yuanxu/module-system/building/products
+                 static-product-path clean-selected-outputs!))
 (export module-build-artifact-clean-test)
 (def (write-fixture path)
   (create-directory* (path-directory path))
@@ -15,16 +16,17 @@
       (call-with-temporary-directory "selected-artifact-clean"
         (lambda (root)
           ;; .o1 is already gone: runtime clean left later generations behind.
-          (def removed '("core/owned.o2" "core/owned.o23" "core/owned~Old~0.o7"
-                         "core/owned.ssi" "core/owned.ssxi.ss" "core/owned.scm" "core/owned.c"
-                         "static/core__owned.scm"))
-          (def retained '("core/owned-other.o2" "core/unselected.o2" "core/owned.ss"
-                          "static/core__unselected.scm"))
-          (for-each (lambda (name) (write-fixture (path-expand name root)))
-                    (append removed retained))
+          (def removed (append (map (cut path-expand <> root)
+                                    '("core/owned.o2" "core/owned.o23" "core/owned~Old~0.o7"
+                                      "core/owned.ssi" "core/owned.ssxi.ss" "core/owned.scm" "core/owned.c"))
+                               (list (static-product-path 'core/owned root))))
+          (def retained (append (map (cut path-expand <> root)
+                                     '("core/owned-other.o2" "core/unselected.o2" "core/owned.ss"))
+                                (list (static-product-path 'core/unselected root))))
+          (for-each write-fixture (append removed retained))
           (clean-selected-outputs! '(core/owned) root)
-          (for-each (lambda (name) (check-equal? (file-exists? (path-expand name root)) #f)) removed)
-          (for-each (lambda (name) (check-equal? (file-exists? (path-expand name root)) #t)) retained)
+          (for-each (lambda (path) (check-equal? (file-exists? path) #f)) removed)
+          (for-each (lambda (path) (check-equal? (file-exists? path) #t)) retained)
           (clean-selected-outputs! '(core/owned core/missing/subunit) root)
           (check-equal? (file-exists? (path-expand "core/owned.ss" root)) #t))))
     (yuanxu-test-case "symlinked outputs are refused without touching their target"

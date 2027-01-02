@@ -110,7 +110,13 @@
       (def collected (yuanxu-selected-graph-role-preludes (.get view selected-graph)))
       (check-equal? (.ref (.ref collected 'extensions) 'config)
                     '((tao3k/yuanxu/modules/json-schema/interface
-                       only-in :tao3k/yuanxu/modules/json-schema/json-proto json-proto)))
+                       only-in :tao3k/yuanxu/modules/json-schema/json-proto
+                       json-proto
+                       json-proto/static
+                       json-proto-schema
+                       proto-compose
+                       record->json-schema
+                       compile-json-proto-plan)))
       (check-equal? (.slot? (.ref collected 'extensions) 'types) #f)
       (check-equal? (.slot? (.ref collected 'extensions) 'objects) #f)
       (check-equal? (.slot? (.ref collected 'extensions) 'func) #f))

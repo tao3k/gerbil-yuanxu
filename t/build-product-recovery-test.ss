@@ -1,14 +1,13 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 ;;; Explicit clean and read-only product checks never issue artifact authority.
 (import :std/test
-        (only-in "../dev/gerbil/clean-outputs.ss" clean-selected-outputs!)
         (only-in :std/io/tempfile call-with-temporary-directory)
         (only-in :std/make make-clean)
         (rename-in (only-in :std/build-script defbuild-script)
                    (defbuild-script gerbil-defbuild-script))
         (only-in :tao3k/yuanxu/module-system/building/products
                  build-output-directory current-build-output-directory current-build-source-directory
-                 require-build-interface!)
+                 require-build-interface! static-product-path clean-selected-outputs!)
         (only-in :tao3k/yuanxu/module-system/building/build-projection yuanxu-project-source-spec)
         (only-in :tao3k/yuanxu/module-system/source/preparation yuanxu-prepare-module-retained-source)
         (only-in :tao3k/yuanxu/module-system/building/artifacts
@@ -144,20 +143,24 @@
     (test-case "explicit cleanup of an incomplete module preserves unselected products"
       (call-with-temporary-directory "product-recovery"
         (lambda (root)
+          (def unit-static (static-product-path 'fixture/unit root))
+          (def unselected-static (static-product-path 'fixture/unselected root))
           (for-each (cut write-product root <>)
             '("fixture/unit.ssi" "fixture/unit.o1" "fixture/unit.scm"
-              "fixture/unit~1.scm" "static/fixture__unit.scm"
-              "static/fixture__unselected.scm"))
+              "fixture/unit~1.scm"))
+          (write-product root unit-static)
+          (write-product root unselected-static)
           (check-exception (require-build-products! '(fixture/unit) root) error?)
           (clean-selected-outputs! '(fixture/unit) root)
-          (check-equal? (file-exists? (path-expand "static/fixture__unit.scm" root)) #f)
-          (check-equal? (file-exists? (path-expand "static/fixture__unselected.scm" root)) #t)
+          (check-equal? (file-exists? unit-static) #f)
+          (check-equal? (file-exists? unselected-static) #t)
           ;; A complete rebuild passes the read-only product check.
           (for-each (cut write-product root <>)
             '("fixture/unit.ssi" "fixture/unit.o1" "fixture/unit.scm"
-              "fixture/unit~1.scm" "fixture/unit~1.o1" "static/fixture__unit.scm"))
+              "fixture/unit~1.scm" "fixture/unit~1.o1"))
+          (write-product root unit-static)
           (require-build-products! '(fixture/unit) root)
-          (check-equal? (file-exists? (path-expand "static/fixture__unit.scm" root)) #t))))
+          (check-equal? (file-exists? unit-static) #t))))
     (test-case "the selected compiler interface requires runtime output and the library identity"
       (call-with-temporary-directory "selected-interface"
         (lambda (root)
@@ -171,11 +174,12 @@
     (test-case "non-regular runtime products refuse without deleting a marker"
       (call-with-temporary-directory "product-refusal"
         (lambda (root)
-          (for-each (cut write-product root <>)
-            '("fixture/unit.ssi" "static/fixture__unit.scm"))
+          (def unit-static (static-product-path 'fixture/unit root))
+          (write-product root "fixture/unit.ssi")
+          (write-product root unit-static)
           (create-directory* (path-expand "fixture/unit.o1" root))
           (check-exception (clean-selected-outputs! '(fixture/unit) root) error?)
-          (check-equal? (file-exists? (path-expand "static/fixture__unit.scm" root)) #t))))
+          (check-equal? (file-exists? unit-static) #t))))
     (test-case "Gerbil directory aliases share one publication identity without crossing prefixes"
       (call-with-temporary-directory "publication-prefix"
         (lambda (root)

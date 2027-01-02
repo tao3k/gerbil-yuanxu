@@ -20,5 +20,5 @@
         yuanxu-json-schema-object-node->object-type-contract
         yuanxu-json-schema-node->object-type-contract)
 
-(import :tao3k/yuanxu/modules/json-schema/json-schema-emit-runtime
-        :tao3k/yuanxu/modules/json-schema/json-schema-emit-contracts)
+(import "./json-schema-emit-runtime.ss"
+        "./json-schema-emit-contracts.ss")

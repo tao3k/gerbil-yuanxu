@@ -11,7 +11,7 @@
         (only-in :clan/poo/object .get .o .+ .cc .call)
         (only-in :gerbil/expander core-import-module module-context-path)
         (only-in :tao3k/yuanxu/module-system/building/products current-build-source-directory
-                 current-build-output-directory)
+                 current-build-output-directory build-output-directory)
         (only-in :tao3k/yuanxu/module-system/interface yuanxu-load-modules)
         (only-in :tao3k/yuanxu/module-system/source/build retained-build-entries BuildSpecContract)
         (only-in :clan/poo/type validate)
@@ -203,7 +203,8 @@
       (test-case "one selected Graph, retained overlaps, conflicts and stale entry"
         (call-with-temporary-directory "build-spec-boundaries"
           (lambda (temporary)
-            (def installed-core? (file-exists? (path-expand "lib/tao3k/yuanxu" (getenv "GERBIL_PATH"))))
+            (def libdir (build-output-directory))
+            (def installed-core? (file-exists? (path-expand "tao3k/yuanxu" libdir)))
             (def view (yuanxu-load-modules (path-expand "init.ss" root)))
             (def selected (.get view build-graph))
             (def entry (path-expand "build.ss" root))
@@ -302,7 +303,7 @@
                             (module-source-read (.get overlap path)))
               (check-equal? (rejects? "conflicting compiler inputs"
                               (lambda () (project (list overlap-spec) foreign build))) #t))
-            (check-equal? (file-exists? (path-expand "lib/tao3k/yuanxu" (getenv "GERBIL_PATH"))) installed-core?))))
+            (check-equal? (file-exists? (path-expand "tao3k/yuanxu" libdir)) installed-core?))))
       (test-case "transitive build-target extra-inputs propagate across explicit and auto mounts"
         (call-with-temporary-directory "transitive-extra-inputs"
           (lambda (tmp)

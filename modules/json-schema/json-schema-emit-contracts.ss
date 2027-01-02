@@ -36,7 +36,7 @@
                  yuanxu-json-schema-pattern-property->alist))
 
 
-(import :tao3k/yuanxu/modules/json-schema/json-schema-emit-runtime)
+(import "./json-schema-emit-runtime.ss")
 
 (export #t)
 

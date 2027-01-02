@@ -4,8 +4,9 @@
 (import :std/test
         (only-in :std/io/tempfile call-with-temporary-directory)
         (only-in :std/misc/process run-process)
-        (only-in :gerbil/expander current-expander-context make-top-context)
-        (only-in :gerbil/runtime/loader load-path)
+        (only-in :gerbil/expander current-expander-context make-top-context
+                 core-resolve-library-module-path)
+        (only-in :gerbil/runtime/loader load-path set-load-path! add-load-path!)
         (only-in :clan/poo/object .get .call)
         (only-in :std/make make)
         (only-in :tao3k/yuanxu/module-system/building/products current-build-output-directory)
@@ -33,6 +34,17 @@
         (let (content (call-with-input-file path (lambda (p) (read-line p #f))))
           (call-with-output-file path (lambda (p) (display content p))))
         (loop (+ attempts 1))))))
+
+(def (resolve-in-libdir libdir module-sym)
+  (let (saved (load-path))
+    (dynamic-wind
+      (lambda () (set-load-path! (list libdir)))
+      (lambda ()
+        (with-catch (lambda (_) #f)
+          (lambda ()
+            (let (p (core-resolve-library-module-path module-sym))
+              (and (string? p) (string-suffix? ".ssi" p) (file-exists? p) p)))))
+      (lambda () (set-load-path! saved)))))
 
 (def (run-in-env root gerbil-dir args)
   (def status #f)
@@ -95,6 +107,10 @@
     "(import :clan/poo/object (only-in :example/provider/api combined-answer))\n
      (export Defaults)\n
      (def Defaults (.o answer: (combined-answer)))\n")
+  (write-source consumer "modules/app/build.ss"
+    "(import (only-in :clan/poo/object .def .o))\n
+     (export Build)\n
+     (.def Build defbuild-script: (.o spec: '(\"types\" \"objects\" \"interface\")))\n")
   (write-source consumer "modules/app/interface.ss"
     "(import (only-in :clan/poo/object .def .o) \"./types.ss\" \"./objects.ss\")\n
      (export App)\n
@@ -107,10 +123,11 @@
       (call-with-temporary-directory "cross-pkg-demand"
         (lambda (root)
           (defvalues (provider consumer gerbil-dir) (setup-provider-and-consumer root))
-          (def (lib-file rel) (path-expand (string-append "lib/" rel) gerbil-dir))
+          (def gerbil-lib (path-expand "lib" gerbil-dir))
+          (def (lib-file rel) (path-expand rel gerbil-lib))
           (def math-ssi (lib-file "example/provider/math.ssi"))
           (def ffi-ssi (lib-file "example/provider/ffi-num.ssi"))
-          (def ffi-o1 (lib-file "example/provider/ffi-num.o1"))
+          (def ffi-o1 (lib-file "example/provider/ffi-num~0.o1"))
           (def api-ssi (lib-file "example/provider/api.ssi"))
           (def unused-ssi (lib-file "example/provider/unused.ssi"))
           (def broken-ssi (lib-file "example/provider/broken-unused.ssi"))
@@ -228,6 +245,10 @@
             "(import :clan/poo/object (only-in :chain/mid/wrap mid-v))\n
              (export Defaults)\n
              (def Defaults (.o value: mid-v))\n")
+          (write-source consumer "modules/entry/build.ss"
+            "(import (only-in :clan/poo/object .def .o))\n
+             (export Build)\n
+             (.def Build defbuild-script: (.o spec: '(\"types\" \"objects\" \"interface\")))\n")
           (write-source consumer "modules/entry/interface.ss"
             "(import (only-in :clan/poo/object .def .o) \"./types.ss\" \"./objects.ss\")\n
              (export Entry)\n
@@ -236,9 +257,10 @@
           (defvalues (status out) (run-in-env consumer gerbil-dir '("build.ss" "compile")))
           (unless (zero? status) (display out))
           (check-equal? status 0)
-          (check-equal? (file-exists? (path-expand "lib/chain/base/core.ssi" gerbil-dir)) #t)
-          (check-equal? (file-exists? (path-expand "lib/chain/mid/wrap.ssi" gerbil-dir)) #t)
-          (check-equal? (file-exists? (path-expand "lib/chain/consumer/modules/entry/interface.ssi" gerbil-dir)) #t)
+          (def gerbil-lib (path-expand "lib" gerbil-dir))
+          (check-equal? (and (resolve-in-libdir gerbil-lib ':chain/base/core) #t) #t)
+          (check-equal? (and (resolve-in-libdir gerbil-lib ':chain/mid/wrap) #t) #t)
+          (check-equal? (and (resolve-in-libdir gerbil-lib ':chain/consumer/modules/entry/interface) #t) #t)
           (defvalues (run-status run-out)
             (run-in-env consumer gerbil-dir
               '("-e" "(import :clan/poo/object :chain/consumer/modules/entry/interface)"
@@ -268,6 +290,10 @@
                  (def Scope (.cc Type. identity: 'alpha-scope .element?: object?))\n")
               (write-source root "modules/alpha/objects.ss"
                 "(import :clan/poo/object)\n(export Defaults)\n(def Defaults (.o label: 'alpha-ok))\n")
+              (write-source root "modules/alpha/build.ss"
+                "(import (only-in :clan/poo/object .def .o))\n
+                 (export Build)\n
+                 (.def Build defbuild-script: (.o spec: '(\"types\" \"objects\" \"interface\")))\n")
               (write-source root "modules/alpha/interface.ss"
                 "(import (only-in :clan/poo/object .def .o) \"./types.ss\" \"./objects.ss\")\n
                  (export Alpha)\n
@@ -284,6 +310,10 @@
                 "(import :clan/poo/object \"./helper.ss\")\n
                  (export Defaults)\n
                  (def Defaults (.o from-alpha: (alpha-label)))\n")
+              (write-source root "modules/beta/build.ss"
+                "(import (only-in :clan/poo/object .def .o))\n
+                 (export Build)\n
+                 (.def Build defbuild-script: (.o spec: '(\"types\" \"helper\" \"objects\" \"interface\")))\n")
               (write-source root "modules/beta/interface.ss"
                 "(import (only-in :clan/poo/object .def .o) \"./types.ss\" \"./objects.ss\")\n
                  (export Beta)\n

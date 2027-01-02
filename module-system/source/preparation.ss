@@ -33,7 +33,7 @@
                  module-context? module-context-path prelude-context? prelude-context-path)
         (only-in :gerbil/expander/module __module-registry)
         (only-in :tao3k/yuanxu/module-system/building/source-closure for-each-build-module build-module-dependencies)
-        (only-in :tao3k/yuanxu/module-system/source/module-scan
+        (only-in :tao3k/yuanxu/module-system/epoch/scanner
                  module-source-unit? module-source-unit-text
                  module-source-unit-resolved-prelude module-source-unit-identity
                  module-source-unit-namespace module-source-unit-header-free?
@@ -45,7 +45,8 @@
         yuanxu-prepare-module-build-source yuanxu-prepare-module-build-source/unit
         yuanxu-prepare-module-tool-source
         yuanxu-prepare-module-retained-source
-        yuanxu-prepare-module-private-source call-with-module-compiler-inputs
+        yuanxu-prepare-module-private-source compiler-frame-paths
+        call-with-module-compiler-inputs
         call-with-module-compiler-input-bindings module-compiler-init-forms module-compiler-source-input
         module-compiler-source-input-compatible? module-source-input-state module-compiler-source-owner?)
 ;; Only the existing compiler-input owner installs this dynamic source index.

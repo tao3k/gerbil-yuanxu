@@ -18,7 +18,7 @@
         (only-in :tao3k/yuanxu/module-system/source/admission module-source-read module-source-type
                  call-with-module-source-operation-measurement call-with-module-source-read-cache
                  call-with-module-source-callback current-module-source-observer)
-        (only-in :tao3k/yuanxu/module-system/building/configuration-source yuanxu-configuration-source))
+        (only-in :tao3k/yuanxu/module-system/source/configuration-source yuanxu-configuration-source))
 (import (only-in :tao3k/yuanxu/module-system/building/build-projection yuanxu-project-source-spec)
         (only-in :tao3k/yuanxu/module-system/building/artifacts current-build-output-directory))
 (export module-build-role-test module-build-import-inference-test)

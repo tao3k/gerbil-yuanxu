@@ -27,7 +27,7 @@
         (only-in :tao3k/yuanxu/module-system/source/static-inputs module-static-compiler-inputs)
         (only-in :clan/poo/type validate)
         (only-in :tao3k/yuanxu/module-system/source/preparation build-target-name yuanxu-prepare-module-retained-source yuanxu-prepare-module-build-source
-                 call-with-module-compiler-inputs call-with-module-compiler-input-bindings)
+                 compiler-frame-paths call-with-module-compiler-inputs call-with-module-compiler-input-bindings)
         (only-in :tao3k/yuanxu/module-system/source/admission module-source-type
                  module-source-name? module-source-admit-current! call-with-module-source-read-cache
                  module-source-measure-operation))
@@ -310,10 +310,12 @@
                        retained-inputs
                        (foldr append '()
                          (map (lambda (entry) (.ref (.ref entry 'input) 'source-inputs)) kept)))))
-         ;; Yuanxu module roles depend on in-process `.with-compiler-inputs`
-         ;; expander hooks; Gerbil v0.19.1 `std/make` defaults to `processes: #t`
-         ;; (child `gxc` workers) unless a `gxc:` target specifies `foreground: #t`.
-         ;; Native `gsc`/C compilation still runs in parallel via the worker pool.
+         ;; Only compiler-owned frames (module roles, package preludes, and
+         ;; init publications) synthesize `compiler-forms` via in-process
+         ;; `.with-compiler-inputs` expander hooks; Gerbil v0.19.1 `std/make`
+         ;; defaults to `processes: #t`, so tag those targets `foreground: #t`
+         ;; while keeping ordinary libraries/helpers pure for parallel workers.
+         (compiler-frames (compiler-frame-paths entries))
          (with-foreground-target
            (lambda (target)
              (cond
@@ -333,7 +335,10 @@
                  (let* ((name (if foreign?
                                 (symbol->string (.ref entry 'compiler-identity))
                                 (build-target-name (.ref entry 'compiler-identity) package-prefix language)))
-                        (expected (path-expand (string-append name ".ss") root)))
+                        (expected (path-expand (string-append name ".ss") root))
+                        (wrap-target (if (hash-key? compiler-frames (path-normalize (.ref entry 'path)))
+                                       with-foreground-target
+                                       values)))
                    ;; A multi-package projection uses native compiler identities
                    ;; in its owned prefix-free source view. Absolute author paths
                    ;; cannot predict native Make output locations correctly.
@@ -344,11 +349,11 @@
                      (map
                        (lambda (row)
                          (def target row)
-                         (with-foreground-target
+                         (wrap-target
                            (if (string? target) name
                              `(,(car target) ,name ,@(cddr target)))))
                        (reverse (hash-ref make-target-index (.ref entry 'path) '())))
-                     (list (with-foreground-target `(gxc: ,name ,@(.ref entry 'options))))))) module-entries)))
+                     (list (wrap-target `(gxc: ,name ,@(.ref entry 'options))))))) module-entries)))
          ;; Keep the package's original native targets/options. The only
          ;; overlap removal is an already checked identical selected target.
          (library-value

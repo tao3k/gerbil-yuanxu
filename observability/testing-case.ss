@@ -224,7 +224,7 @@
     (let (trace? (feature-binding?
                   (core-resolve-identifier 'yuanxu-module-test-trace 0 (core-context-root))))
       (parameterize ((current-expander-context (make-top-context)))
-        (eval-syntax '(import :tao3k/yuanxu/module-system/building/test-observation))
+        (eval-syntax '(import :tao3k/yuanxu/observability/testing-observation))
         (.cc (eval-syntax 'ModuleTestingProfile.) 'emit? #t 'trace-enabled? trace?)))))
 (def (yuanxu-selected-testing-case-profile)
   (let (profile (yuanxu-current-testing-case-profile))

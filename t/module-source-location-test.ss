@@ -4,7 +4,7 @@
 ;;; Gerbil limitation controls: a source path is not an independent target identity.
 (import :std/test
         (only-in :std/make make make-clean)
-        (only-in "../dev/gerbil/clean-outputs.ss" clean-selected-outputs!)
+        (only-in :tao3k/yuanxu/module-system/building/products clean-selected-outputs!)
         (only-in :std/text/rx compile-rx rx-match?)
         (only-in :std/io/tempfile call-with-temporary-directory))
 (export module-source-location-test)

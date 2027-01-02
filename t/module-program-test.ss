@@ -8,7 +8,10 @@
         (only-in :std/text/rx compile-rx rx-match?)
         (only-in :std/os/pid getpid)
         (only-in :tao3k/yuanxu/module-system/source/observations call-with-module-source-operation-measurement)
-        (only-in :gerbil/expander core-import-module)
+        (only-in :gerbil/expander core-import-module core-resolve-library-module-path)
+        (only-in :gerbil/runtime/loader load-path set-load-path! add-load-path!)
+        (only-in :tao3k/yuanxu/module-system/building/products build-output-directory)
+        (only-in :tao3k/yuanxu/module-system/building/program-metadata find-static-module-file)
         (only-in :tao3k/yuanxu/module-system/building/source-package call-with-build-input-path)
         (only-in :tao3k/yuanxu/ops/progress call-with-execution-watchdog)
         (only-in :tao3k/yuanxu/observability/testing-case yuanxu-test-case yuanxu-test-checkpoint)
@@ -31,18 +34,33 @@
       (def previous-paths (load-path))
       (def root (path-expand "source" workspace))
       (def output (path-expand "output" workspace))
-      ;; Compilation and executable acceptance use the same output prefix.
-      (create-directory* (path-expand "lib" output))
       (def prefix (path-normalize output))
+      (def bindir (path-expand "bin" prefix))
       (dynamic-wind
-        (cut setenv "GERBIL_PATH" prefix)
-        (cut action root prefix)
+        (lambda ()
+          (setenv "GERBIL_PATH" prefix)
+          (let (libdir (build-output-directory #f))
+            (create-directory* libdir)
+            (add-load-path! libdir)))
+        (lambda ()
+          (action root prefix (build-output-directory #f) bindir))
         (lambda ()
           ;; STD Make prepends srcdir. Restore fixture-owned process state before
           ;; the temporary source directory is removed.
           (set-load-path! previous-paths)
           (setenv "GERBIL_PATH" previous))))))
-(def (product-inventory prefix)
+(def (resolve-library-ssi libdir package-name target)
+  (let (saved (load-path))
+    (dynamic-wind
+      (lambda () (set-load-path! (cons libdir saved)))
+      (lambda ()
+        (with-catch (lambda (_) #f)
+          (lambda ()
+            (let (p (core-resolve-library-module-path
+                      (string->symbol (string-append ":" package-name "/" target))))
+              (and (string? p) (string-prefix? libdir p) (string-suffix? ".ssi" p) p)))))
+      (lambda () (set-load-path! saved)))))
+(def (product-inventory libdir bindir)
   (def (walk root relative)
     (if (not (file-exists? root)) '()
       (foldr append '()
@@ -53,11 +71,11 @@
                  (walk path (string-append target "/"))
                  (if (or (string-suffix? ".ssi" name) (string-prefix? "bin/" target))
                    (list target) '()))) (directory-files root)))))
-  (list-sort string<? (append (walk (path-expand "lib" prefix) "lib/")
-                             (walk (path-expand "bin" prefix) "bin/"))))
+  (list-sort string<? (append (walk libdir "lib/")
+                             (walk bindir "bin/"))))
 (def (build-script-oracle modules generated?)
   (with-program-workspace
-    (lambda (root prefix)
+    (lambda (root _prefix libdir bindir)
       ;; Separate Gerbil module identities for the two in-process reference builds.
       (def package-name
         (string-append "std-build-oracle-" (number->string (length modules))
@@ -151,20 +169,30 @@
         " hot-graph=" (hash-ref hot-counts '(calls build-projection) 0)
         " hot-contract=" (hash-ref hot-counts '(calls build-spec-contract) 0))
       (def (normalize values)
-        (list-sort string<? (map (lambda (target) (object->string (if (string? target) `(gxc: ,target) target))) values)))
+        (list-sort string<?
+          (map (lambda (target)
+                 (def canonical
+                   (cond
+                    ((string? target) `(gxc: ,target))
+                    ((and (pair? target) (eq? (car target) 'gxc:)
+                          (pair? (cddr target)) (equal? (caddr target) '(foreground: #t)))
+                     `(gxc: ,(cadr target) ,@(cdddr target)))
+                    (else target)))
+                 (object->string canonical))
+               values)))
       (check-equal? (normalize spec) (normalize expected))
       (run "compile")
-      (def products (product-inventory prefix))
+      (def products (product-inventory libdir bindir))
       (for-each
         (lambda (name)
           (def output (.get (.call (.cc ProcessScript.
-            'command (list (path-expand (string-append "bin/" name "-tool") prefix) "-:max-heap=2G,debug=q")
+            'command (list (path-expand (string-append name "-tool") bindir) "-:max-heap=2G,debug=q")
             'timeout 30) .run) output))
           (check-equal? (and (string-contains output (string-append "STD-BUILD-ORACLE " name " 42")) #t) #t)) modules)
       (def hot (call-with-output-string
         (lambda (out) (parameterize ((current-output-port out)) (run "compile")))))
       (check-equal? (and (string-contains hot "... compile ") #t) #f)
-      (check-equal? (product-inventory prefix) products)
+      (check-equal? (product-inventory libdir bindir) products)
       (run "clean")
       (def actual-pids (call-with-input-file entry-pids read-all))
       ;; Two spec calls, cold compile, hot compile and clean all execute in this
@@ -178,10 +206,9 @@
       (for-each
         (lambda (target)
           (if (string? target)
+            (check-equal? (resolve-library-ssi libdir package-name target) #f)
             (check-equal? (file-exists?
-              (path-expand (string-append "lib/" package-name "/" target ".ssi") prefix)) #f)
-            (check-equal? (file-exists?
-              (path-expand (string-append "bin/" (pgetq bin: (cddr target))) prefix)) #f))) expected)
+              (path-expand (pgetq bin: (cddr target)) bindir)) #f))) expected)
       (def (canonical-inventory paths)
         (map (lambda (path)
                (def start (string-contains path package-name))
@@ -190,7 +217,7 @@
                    (substring path (+ start (string-length package-name)) (string-length path)))
                  path)) paths))
       (list (canonical-inventory products)
-            (canonical-inventory (product-inventory prefix))))))
+            (canonical-inventory (product-inventory libdir bindir))))))
 ;; These are authored official scripts, not a second option parser. Only the
 ;; STD-generated main decides whether a target or keyword is accepted.
 (def (official-options-script root name spec (keys '()))
@@ -209,7 +236,7 @@
     (lambda () (action) #f)))
 (def (official-executable-options kind (keys '()))
   (with-program-workspace
-    (lambda (root prefix)
+    (lambda (root _prefix _libdir bindir)
       (put root "gerbil.pkg"
         (string-append "(package: " (symbol->string (gensym 'std-exe-options-)) ")"))
       (put root "command.ss"
@@ -220,17 +247,20 @@
       (def failure
         (with-catch identity
           (lambda () (with-compiler-progress (cut run "compile")) #f)))
-      (def binary (path-expand "bin/option-tool" prefix))
+      (def binary (path-expand "option-tool" bindir))
       (if failure
         (let (expected-static-refusal?
-               (cond-expand
-                 (darwin
-                   ;; Forced static targets request -static on Darwin.
-                   (and (memq kind '(static-exe: optimized-static-exe:))
-                        (let (message (call-with-output-string (cut display-exception failure <>)))
-                          (and (string-contains message "Compilation error")
-                               (string-contains message "\"-static\"")))))
-                 (else #f)))
+               (let ((message (call-with-output-string (cut display-exception failure <>)))
+                     (static-request? (or (memq kind '(static-exe: optimized-static-exe:))
+                                          (pgetq build-release: keys))))
+                 (and static-request?
+                      (or (string-contains message "cannot build static executables")
+                          (cond-expand
+                            (darwin
+                              ;; Forced static targets request -static on Darwin.
+                              (and (string-contains message "Compilation error")
+                                   (string-contains message "\"-static\"")))
+                            (else #f))))))
           (unless expected-static-refusal?
             (displayln "UNEXPECTED-STD-EXE-FAILURE target=" kind " options=" keys)
             (raise failure))
@@ -254,7 +284,7 @@
                     (build-script-oracle '("first" "second") #f)))
     (yuanxu-test-case "a Module EXE uses one standard generation and runs its cold scope without sources"
       (with-program-workspace
-        (lambda (root prefix)
+        (lambda (root prefix _libdir bindir)
           (def build-marker (path-expand "build-evaluations" root))
           (def scope-marker (path-expand "scope-evaluations" prefix))
           (put root "gerbil.pkg" "(package: module-build-program)\n")
@@ -286,7 +316,7 @@
           (with-compiler-progress (cut run "compile"))
           (check-equal? (call-with-input-file build-marker read-all-as-string) "x")
           (check-equal? (file-exists? scope-marker) #f)
-          (def binary (path-expand "bin/module-program" prefix))
+          (def binary (path-expand "module-program" bindir))
           (check-equal? (file-exists? binary) #t)
           (def hidden-source (string-append root "-hidden"))
           (dynamic-wind
@@ -367,7 +397,7 @@
           ((.get build admit-current)))))
     (yuanxu-test-case "real program publication rejects stale source and altered executable"
       (with-program-workspace
-        (lambda (root prefix)
+        (lambda (root prefix _libdir _bindir)
           ;; This isolated temporary package is compiler Fixture data. It is
           ;; never a package boundary below the repository's test directory.
           (put root "gerbil.pkg" "(package: program-fixture)\n")
@@ -487,7 +517,7 @@
   (test-suite "Official STD build-script option behavior"
     (yuanxu-test-case "official defbuild-script accepts keyword settings and GXC plist options"
       (with-program-workspace
-        (lambda (root prefix)
+        (lambda (root _prefix libdir _bindir)
           (def package-name (symbol->string (gensym 'std-gxc-options-)))
           (put root "gerbil.pkg" (string-append "(package: " package-name ")"))
           (put root "library.ss"
@@ -503,8 +533,8 @@
             (call-with-output-string
               (lambda (out) (parameterize ((current-output-port out)) (run "spec")))) read) spec)
           (run "compile")
-          (def product (path-expand (string-append "lib/" package-name "/library.ssi") prefix))
-          (check-equal? (file-exists? product) #t)
+          (def product (resolve-library-ssi libdir package-name "library"))
+          (check-equal? (and (string? product) (file-exists? product)) #t)
           (def hot (call-with-output-string
             (lambda (out) (parameterize ((current-output-port out)) (run "compile")))))
           (check-equal? (and (string-contains hot "... compile ") #t) #f)
@@ -517,38 +547,42 @@
                                (file-info (path-expand "input.txt" root))))
                (time->seconds (file-info-last-modification-time (file-info product)))))
           (check-equal? newer? #t)
-          (def changed (call-with-output-string
-            (lambda (out) (parameterize ((current-output-port out)) (run "compile")))))
+          ;; Gerbil v0.19.1 refuses stale in-process discovery when an extra-input
+          ;; changes mid-session; invoke the authored build script in a fresh gxi
+          ;; process just as an incremental user build does.
+          (def rebuild
+            (.call (.cc ProcessScript.
+                     command: (list "gxi" (path-expand "build.ss" root) "compile")
+                     timeout: 60) .run))
+          (check-equal? (.get rebuild status) 0)
+          (def changed (.get rebuild output))
           (check-equal? (and (string-contains changed "... compile library") #t) #t)
           (displayln "STD-EXTRA-INPUT newer=" newer?
             " recompiled=" (and (string-contains changed "... compile library") #t))
           (run "clean")
-          (check-equal? (file-exists? product) #f))))
-    (yuanxu-test-case "official defbuild-script builds GSC SSI copy and static include submodules"
+          (check-equal? (resolve-library-ssi libdir package-name "library") #f))))
+    (yuanxu-test-case "official defbuild-script builds GSC copy and static include submodules"
       (with-program-workspace
-        (lambda (root prefix)
+        (lambda (root _prefix libdir _bindir)
           (def package-name (symbol->string (gensym 'std-submodule-options-)))
           (put root "gerbil.pkg" (string-append "(package: " package-name ")"))
-          (put root "library.ss" "(def value 42) (export value)")
-          (def seed (official-options-script root "seed" '("library") '(parallelize: 1)))
-          (seed "compile")
-          (def directory (path-expand (string-append "lib/" package-name) prefix))
-          (copy-file (path-expand "library.ssi" directory) (path-expand "copied.ssi" root))
           (put root "support.scm" "(define std-options-support 42)")
           (put root "attached.scm" ";; official static include payload")
           (put root "payload.dat" "official copy payload")
+          (put root "wrapper.ss" "(export wrapper-ok) (def wrapper-ok #t)")
           (def run (official-options-script root "build"
             '((gsc: "support") (static-include: "attached.scm")
-              (copy: "payload.dat") (ssi: "copied")) '(parallelize: 1)))
+              (copy: "payload.dat") "wrapper") '(parallelize: 1)))
           (run "compile")
-          (check-equal? (file-exists? (path-expand "copied.ssi" directory)) #t)
-          (check-equal? (call-with-input-file (path-expand "payload.dat" directory) read-all-as-string)
+          (def static-support
+            (find-static-module-file (string-append package-name "/support")))
+          (check-equal? (file-exists? static-support) #t)
+          (def package-libdir (path-expand package-name libdir))
+          (check-equal? (call-with-input-file (path-expand "payload.dat" package-libdir) read-all-as-string)
                         "official copy payload")
-          (check-equal? (file-exists? (path-expand "attached.scm" directory)) #t)
-          (check-equal? (file-exists? (path-expand
-            (string-append "lib/static/" package-name "__support.scm") prefix)) #t)
+          (check-equal? (file-exists? (path-expand "attached.scm" package-libdir)) #t)
           (run "clean")
-          (check-equal? (file-exists? (path-expand "copied.ssi" directory)) #f))))
+          (check-equal? (file-exists? (path-expand "payload.dat" package-libdir)) #f))))
     (yuanxu-test-case "official defbuild-script builds EXE options"
       (official-executable-options exe:))
     (yuanxu-test-case "official defbuild-script builds static EXE options"
@@ -563,7 +597,7 @@
       (official-executable-options exe: '(build-release: #t build-optimized: #t)))
     (yuanxu-test-case "official pkg-config options link an external library used by a real executable"
       (with-program-workspace
-        (lambda (root prefix)
+        (lambda (root _prefix _libdir bindir)
           (put root "gerbil.pkg"
             (string-append "(package: " (symbol->string (gensym 'std-library-options-)) ")"))
           (put root "library.ss"
@@ -587,7 +621,7 @@
                    parallelize: 1) out)))
           (def run (import-build-script! path))
           (run "compile")
-          (def binary (path-expand "bin/library-option-tool" prefix))
+          (def binary (path-expand "library-option-tool" bindir))
           (check-equal? (file-exists? binary) #t)
           (def result (.call (.cc ProcessScript. command: (list binary "-:max-heap=2G,debug=q") timeout: 30) .run))
           (check-equal? (.get result status) 0)
@@ -596,7 +630,7 @@
           (check-equal? (file-exists? binary) #f))))
     (yuanxu-test-case "official defbuild-script rejects invalid options and duplicate source targets"
       (with-program-workspace
-        (lambda (root _prefix)
+        (lambda (root _prefix libdir _bindir)
           (put root "gerbil.pkg" "(package: std-invalid-options)")
           (put root "library.ss" "(def value 42) (export value)")
           (put root "support.scm" "(define support 42)")

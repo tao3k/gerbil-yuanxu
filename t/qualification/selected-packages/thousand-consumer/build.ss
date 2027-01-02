@@ -5,8 +5,8 @@
         (only-in :std/make make make-clean)
         (only-in :clan/poo/object .get .call)
         (only-in :tao3k/yuanxu/module-system/building/build-projection yuanxu-project-source-spec)
-        (only-in :tao3k/yuanxu/module-system/building/products current-build-source-directory build-output-directory)
-        (only-in "./clean-outputs.ss" clean-selected-outputs!))
+        (only-in :tao3k/yuanxu/module-system/building/products
+                 current-build-source-directory build-output-directory clean-selected-outputs!))
 
 (def (main (operation "compile"))
   (def script (this-source-file))
@@ -18,7 +18,7 @@
     ((equal? operation "spec") (write spec) (newline))
     ((equal? operation "compile")
      (.call projection .with-compiler-inputs
-       (lambda () (make spec srcdir: (current-build-source-directory)))))
+       (lambda () (make spec srcdir: (current-build-source-directory) processes: #f))))
     ((equal? operation "clean")
      (.call projection .with-clean-outputs
        (lambda ()

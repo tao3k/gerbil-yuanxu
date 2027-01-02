@@ -1,5 +1,6 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 (import (only-in :std/test test-suite test-case check-equal?)
+        (only-in :std/interface interface implement)
         (only-in :clan/poo/object .o .cc .get .ref .set!)
         (only-in :clan/poo/type Type. define-type element? validate)
         (only-in :tao3k/yuanxu/types/contracts YuanxuObjectContract.
@@ -10,6 +11,11 @@
                  type-gerbil-descriptor type-predicate type-contract-validator))
 
 (export contract-membership-test)
+
+(defstruct sample-endpoint (host port) final: #t)
+(interface SampleProbe (probe-host))
+(implement SampleProbe sample-endpoint
+  (probe-host sample-endpoint-host))
 
 (def contract-membership-test
   (test-suite "Object Contract membership"
@@ -73,10 +79,6 @@
       (check-equal? (.get raw port) 5432)
       (check-equal? calls 2))
     (test-case "Gerbil v0.19 class/interface/nullable bridge integrates with Yuanxu contracts"
-      (defstruct sample-endpoint (host port) final: #t)
-      (interface SampleProbe (probe-host))
-      (defmethod {probe-host sample-endpoint}
-        (lambda (self) (sample-endpoint-host self)))
       (def ep (make-sample-endpoint "localhost" 5432))
       (def class-contract (yuanxu-gerbil-type-contract 'test/endpoint sample-endpoint::t))
       (def iface-contract (yuanxu-gerbil-type-contract 'test/probe SampleProbe::interface))

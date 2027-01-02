@@ -102,5 +102,50 @@ tao3k/yuanxu/
 |------+-------+--------------+-------------------|
 | *Wave 1 (Landed)* | Anti-Agent Contract Kernel + Dogfood Facades | =module-system/authoring/contracts.ss= + =module-system/authoring.ss=; =module-system/feature/extension.ss= + =module-system/feature.ss=; =modules/json-schema.ss=; =StructuralContracts.lean= (11 theorems) | =lake build= (0 =sorryAx=), 198+ Core compile, =t/feature-structural-contracts-test.ss= |
 | *Wave 2* | Retire Legacy 17-file =feature/= & Wire Core | Re-point =source/{selection,link,build}.ss= to =module-system/feature.ss=; delete =domain-case/*=, =bundle-v1-*=, =policy/adapter/handoff=; enforce =CoreModuleContract= + =SiblingFacadeContract= in =source/publication.ss= & =source/role-forms.ss= | Full =features=, =modules=, =building= CI test groups |
-| *Wave 3* | Boolean Tag Algebra & Two-Stage Profiles in =build-closure.ss= | Replace =(bail #f)= on =profile:= with real =assembly:= / =runtime:= split, hard =forbid-tags:= closure fence, Feature-owned =features/<flag>/build.ss= FFI pruning | =DualPlaneSlicing.lean= correspondence + 1000-module warm-path perf gate |
-| *Wave 4* | Subsystem Consolidation & Sibling Facades | Consolidate 31 folders → 9 orthogonal sibling-facade subsystems (=contract.ss=, =graph.ss=, =profile.ss=, =ops.ss=, =observability.ss=, =module-system/{authoring,feature,selection,building,loading}.ss=); split 36-file =source/= monolith; migrate remaining =:~ hash-table?= → =(Table ...)= and =object<-alist= → native =interface= | Full 27-group CI matrix + =check-package-namespace= + zero-warning v0.19.1 build |
+| *Wave 3 (Building Layer Landed)* | Building Layer Orthogonalization + CAS Transparency | Retired =StdCasEpochStore.= / =PortableEpochStore.= / =YUANXU_EPOCH_USE_STD_CAS= / private =cache/yuanxu-v2= disk cache; shrank =dependency-packages.ss= (removed dead =collect-imports*=, 1s mtime staleness engine, and =force: #t= so =:std/make= + =:std/make/cas= handle freshness/CAS natively); removed hardcoded ="bin/gxi"=; extracted =testing/projection.ss=, =observability/testing-{observation,retention}.ss=, =ops/selected-package-writer.ss=, =source/configuration-source.ss= out of =building/=; deleted empty =epoch/interface.ss=, =units/interface.ss=, =source/module-scan.ss=; scoped =foreground: #t= strictly to =compiler-frame-paths=; added Plane A sibling facades =module-system/building.ss= (=building.*=) & =module-system/testing.ss= (=testing.*=); fixed upstream =gerbil@cas-v2-modern= scoped =make-clean= + prefix-free reconcile + custom importer =reuse-inproc?= + Lean 4 =CasScopedCleanSoundness.lean= (13 theorems, 0 =sorryAx=) | =DualPlaneSlicing.lean= + =CoreBuildPublicationCheck.lean= + =CasScopedCleanSoundness.lean= + full =building= / =scale-packages= CI groups under =GERBIL_CAS=on= |
+| *Wave 4* | Subsystem Consolidation & Sibling Facades | Consolidate 31 folders → 9 orthogonal sibling-facade subsystems (=contract.ss=, =graph.ss=, =profile.ss=, =ops.ss=, =observability.ss=, =module-system/{authoring,feature,selection,building,testing,loading}.ss=); split 36-file =source/= monolith; migrate remaining =:~ hash-table?= → =(Table ...)= and =object<-alist= → native =interface= | Full 27-group CI matrix + =check-package-namespace= + zero-warning v0.19.1 build |
+
+* Building Layer Orthogonal Redesign (Gerbil v0.19.1 + CAS Transparency) :plane_a:
+:PROPERTIES:
+:CUSTOM_ID: building-layer-redesign
+:PLANE: plane_a
+:STATUS: active
+:END:
+
+**CAS Transparency Invariant**: Gerbil v0.19.1 =:std/make= + =:std/make/cas= MUST
+be 100% transparent to downstream packages. Yuanxu MUST NEVER read or mutate
+=GERBIL_CAS=, MUST NEVER reach into =:std/make/cas/store= via =eval=
+(=StdCasEpochStore.=), and MUST NEVER duplicate =std/make= staleness, locking,
+CAS caching, or =make-clean= logic. (Upstream partial =make-clean= sibling
+preservation under CAS is fixed at the root in =gerbil@cas-v2-modern= commit
+=e283d3ac4=.)
+
+#+CAPTION: Empirical audit & disposition of current building/epoch/graph/units (~9,369 LOC -> ~2,800 LOC)
+#+NAME: tbl-building-disposition
+| Current Component | LOC | Diagnosis on Gerbil v0.19.1 | Target Disposition |
+|-------------------+-----+-----------------------------+--------------------|
+| =epoch/objects.ss= (=StdCasEpochStore.=) + =epoch/cache.ss= | 705 | Legacy Gerbil v0.18 (=2591dcd=) dual-backend hacking into =:std/make/cas/store= via =eval= + private 1s racy-git disk cache competing with =:std/make/cas= | *Delete* =StdCasEpochStore.=, =YUANXU_EPOCH_USE_STD_CAS=, and disk =cache/yuanxu-v2=; retain only lightweight in-memory =SourceStamp= guards needed by Lean =SourceAdmission= |
+| =building/build-projection.ss= + =source-closure.ss= + =graph/build-closure.ss= + =epoch/scanner.ss= | 3,028 | Two parallel build-spec pipelines (V1 expander vs V2 static scanner bailing out on =profile:=) | *Unify* into single-track declarative =building/projection.ss= (~700 LOC) using Gerbil v0.19.1 =core-read-module/sexp= / =syntactic-module-build-dependencies= with minimal macro fallback |
+| =building/dependency-packages.ss= | 722 | Hand-rolled 1s =file-mtime-seconds= staleness engine duplicating =:std/make= | *Shrink* to ~180 LOC =building/dependencies.ss=: discover only selected =depend:= roots (preserving 1,000-pkg cold isolation) and delegate freshness/CAS/compilation 100% to =:std/make= |
+| =building/products.ss= (=clean-selected-outputs!=, hardcoded =static/=) | 200 | Duplicates =std/make#spec-outputs= & =std/make#make-clean= and hardcodes internal layout | *Retire* custom cleaner & layout heuristics; use =std/make#make-clean= (now CAS-scoped upstream) + =core-resolve-library-module-path= |
+| =building/test-{projection,observation,retention}.ss= | 1,375 | Test discovery & GC/memory retention probes misplaced inside =building/= | *Move* to =module-system/testing/projection.ss= (+ =module-system/testing.ss= facade) and =observability/testing-retention.ss= |
+| =building/{package,configuration-source}.ss= | 276 | Source packaging & config-role evaluation misplaced inside =building/= | *Move* to =ops/selected-package.ss= and =module-system/loading/configuration-source.ss= |
+| =building/artifacts.ss= | 503 | Lean-verified fail-closed artifact handoff/issuance (=CoreBuildPublicationCheck.lean= et al.) | *Keep* verified handoff protocol; decouple output enumeration from hardcoded layout |
+| =building/program*.ss= | 841 | Gerbil-to-Rust AOT manifest (=gerbil-scheme-rust.aot-program.v1=) + =set-fetch-library-module!= lazy loader | *Keep* isolated under =building/program/=; remove hardcoded ="bin/gxi"= (use ="gxi"=) |
+| =epoch/interface.ss=, =units/interface.ss=, =source/module-scan.ss= | 32 | Empty 8–13 LOC wrapper forwarders | *Delete* and expose orthogonal sibling facade =module-system/building.ss= (=building.*=) |
+
+#+NAME: layout-building-v0191
+#+begin_example
+module-system/
+├── building.ss                 # [Facade]   building.* (native prefix-out)
+├── building/
+│   ├── interface.ss            # [Protocol] Sealed BuildSpec / BuildProjection contracts (zero compiler imports)
+│   ├── projection.ss           # Single-track declarative yuanxu! -> std/make build-spec + thin defbuild-script bridge
+│   ├── dependencies.ss         # Cold-preserving selective external depend: planner -> :std/make
+│   ├── source-package.ss       # Dynamic load-path guard + gerbil.pkg prefix/prelude helpers
+│   ├── artifacts.ss            # Lean-verified fail-closed artifact issuance & handoff
+│   └── program/                # Isolated AOT Rust/executable adapter (products, publication, metadata, activation, emit)
+├── testing.ss                  # [Facade]   testing.* (extracted from building/test-projection.ss)
+└── testing/
+    └── projection.ss           # Lean-verified TestAdmission projection
+#+end_example

@@ -2,11 +2,12 @@
 ;;; SPDX-License-Identifier: Apache-2.0 AND LGPL-2.1-or-later
 ;;; Import closure, not a directory-scale surrogate or compiled-cache test.
 (import "./qualification/module-init/fixture.ss" :std/test
-        (only-in :gerbil/runtime/error RuntimeException? RuntimeException-exception)
+        (only-in :gerbil/runtime/error Error? Error-message RuntimeException? RuntimeException-exception)
         (only-in :clan/poo/object .o .get .slot? .all-slots .ref/cached)
         (only-in :std/io/tempfile make-temporary-file-name clear-temporary-file!)
         (only-in :gerbil/expander current-expander-context current-expander-module-import make-top-context
-                 eval-syntax core-import-module expander-context-id)
+                 eval-syntax core-import-module expander-context-id
+                 module-context-export module-export-name)
         (only-in :gerbil/expander/ast syntax-error?)
         (only-in :tao3k/yuanxu/module-system/building/interface yuanxu-init-build)
         (only-in :tao3k/yuanxu/module-system/building/source-package package-module-source-path)
@@ -84,9 +85,13 @@
         (check-equal? (.ref/cached tests 'execution) #f)
         (check-equal? (.ref/cached tests 'spec) #f)
         (create-directory (path-expand "modules" root))
-        ;; The first explicit namespace demand must fail, not publish an empty
-        ;; successful selection or hide the missing source behind the promise.
-        (check-exception (eval-syntax '(.get FixtureExports modules)) error?)))
+        ;; Explicit selection stays lazy during enumeration and fails on first
+        ;; missing-module demand instead of publishing an empty selection.
+        (check-equal? (.all-slots (eval-syntax '(.get FixtureExports modules))) '(missing))
+        (check-exception (eval-syntax '(.get FixtureExports modules missing))
+          (lambda (failure)
+            (and (Error? failure)
+                 (equal? (Error-message failure) "module directory not found"))))))
     (yuanxu-test-fixture "namespace enumeration does not construct a publication Reader"
       (root Workspace)
       (def directory (path-expand "modules/example" root))
@@ -123,7 +128,13 @@
           ;; Even without an interpreter, the namespace remains source-bound.
           (call-with-output-file (list path: init append: #t)
             (lambda (out) (newline out)))
-          (check-exception (eval-syntax '(.get FixtureExports modules)) error?))))))
+          (check-exception (eval-syntax '((.get FixtureExports tests admit-current)))
+            (lambda (failure)
+              (and (Error? failure)
+                   (equal? (Error-message failure) "stale module scope generation"))))
+          (for-each
+            (lambda (key) (check-equal? (hash-ref counts key 0) 0))
+            '(compiler-closure-requests compiler-closure-walks publication-start reader-declaration)))))))
 
 (def qualified-init-import-test
   (test-suite "Source-qualified init exports"
@@ -171,11 +182,12 @@
              (let ((init-exports-value 'caller) (init-modules-getter 'caller)) ,left-name))) #t)
         (eval-syntax `(import (rename-in (only-in ,left-path ,left-name) (,left-name Renamed))))
         (check-equal? (eq? left-value (eval-syntax 'Renamed)) #t)
-        (for-each
-          (lambda (name)
-            (check-exception
-              (eval-syntax `(import (only-in ,left-path ,name))) error?))
-          '(init.exports init.Modules init.modules yuanxu-module-init))
+        (let ((exported (map module-export-name
+                             (module-context-export (core-import-module left-path)))))
+          (for-each
+            (lambda (name)
+              (check-equal? (and (memq name exported) #t) #f))
+            '(init.exports init.Modules init.modules yuanxu-module-init)))
         (check-exception (eval-syntax `(set! ,left-name #f)) syntax-error?)
         ;; Demand, not import, discovers the deliberately missing directory.
         (check-exception (.get left-value Modules)

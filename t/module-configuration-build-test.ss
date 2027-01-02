@@ -45,7 +45,7 @@
         (shell root "app/two" "(def Config (.o value: 2))" #t)
         (write-source (path-expand "objects.ss" builder)
           (string-append
-            "(import (only-in :tao3k/yuanxu/module-system/building/configuration-source yuanxu-configuration-source)) "
+            "(import (only-in :tao3k/yuanxu/module-system/source/configuration-source yuanxu-configuration-source)) "
             "(export configuration-build) "
             "(def (configuration-build package-id) "
             "(.o kind: 'module/external-package identity: package-id .prepare: "

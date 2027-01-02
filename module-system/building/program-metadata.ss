@@ -2,10 +2,29 @@ prelude: :gerbil/core
 ;;; SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
 ;;; Inspect the admitted compiler inputs in a fresh Gerbil process.
 (import :gerbil/compiler :gerbil/runtime/loader
-        (only-in :gerbil/expander import-module current-expander-compiling? expander-context-id)
+        (only-in :gerbil/expander import-module current-expander-compiling?
+                 expander-context? expander-context-id core-runtime-module-deps
+                 force-deferred-module-syntax!)
         (only-in :std/list/list append-map delete-duplicates/hash filter-map))
-(extern namespace: gxc find-runtime-module-deps find-static-module-file)
-(export yuanxu-observe-program-metadata)
+(extern namespace: gxc static-module-search-path static-module-name)
+(export yuanxu-observe-program-metadata find-static-module-file)
+
+(def (find-static-module-file mod)
+  (let* ((id (cond
+               ((string? mod) mod)
+               ((symbol? mod) (symbol->string mod))
+               ((expander-context? mod) (symbol->string (expander-context-id mod)))
+               (else (error "invalid static module identifier" mod))))
+         (file (string-append (static-module-name id) ".scm"))
+         (staticdir (path-expand "lib/static" (getenv "GERBIL_BUILD_PREFIX" (gerbil-home)))))
+    (let loop ((dirs (static-module-search-path staticdir)))
+      (match dirs
+        ([dir . rest]
+         (let (path (path-expand file dir))
+           (if (file-exists? path)
+             path
+             (loop rest))))
+        (else (error "cannot find static module" id file))))))
 
 (def (yuanxu-observe-program-metadata output imports inputs)
   (unless (and (string? output) (list? imports) (andmap symbol? imports)
@@ -21,7 +40,11 @@ prelude: :gerbil/core
     ;; ordinary runtime libraries merely to observe the link closure.
     (def contexts
       (parameterize ((current-expander-compiling? #t))
-        (map import-module imports)))
+        (map (lambda (imp)
+               (let (ctx (import-module imp))
+                 (force-deferred-module-syntax! ctx)
+                 ctx))
+             imports)))
     ;; An SSI may enroll compiled Yuanxu roles in begin-syntax. That registration
     ;; only runs in a fresh compiling context, never by activating its business
     ;; runtime. Retain their actual static compiler carriers as link inputs.
@@ -32,7 +55,7 @@ prelude: :gerbil/core
             (and (not (string-prefix? "gerbil/core" id))
                  (list id (find-static-module-file context)))))
         (delete-duplicates/hash
-          (append-map (lambda (context) (append (find-runtime-module-deps context) [context]))
+          (append-map (lambda (context) (append (core-runtime-module-deps context) [context]))
                       contexts))))
     ;; Use the official loader's identities and dependency order. No Scheme
     ;; dependency parser or VM objects cross this build-time boundary.

@@ -7,7 +7,7 @@
         (only-in :tao3k/yuanxu/module-system/source/init module-init-intent)
         (only-in :tao3k/yuanxu/module-system/source/directory module-directory-context)
         (only-in :tao3k/yuanxu/module-system/building/interface yuanxu-init-build)
-        (only-in :tao3k/yuanxu/module-system/building/test-projection
+        (only-in :tao3k/yuanxu/module-system/testing/projection
                  module-test-projection admit-module-test-layout!)
         (only-in :clan/poo/type Type.)
         (only-in :tao3k/yuanxu/observability/testing-fixture yuanxu-test-fixture))

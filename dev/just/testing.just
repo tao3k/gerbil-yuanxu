@@ -69,13 +69,6 @@ test path:
 test-profile path:
     time just test-file "{{ path }}"
 
-# Real pinned Provider Schema publications and a local Null apply/destroy.
-# AWS is rendered and validated without deployment. Uses the bounded runtime harness.
-
-# Public AWS ObjectContract layers; no Nix invocation or external effect.
-
-# Real AWS Schema packages, child Context admission and publication; no deployment.
-
 # Bounded, opt-in CLOS dispatch profiling outside the unit-test harness.
 benchmark-dispatch workload="dispatch":
     env -u SDKROOT timeout --foreground --signal=TERM --kill-after=5s 120s gerbil {{ gerbil_test_runtime_options }} env gxi t/poo-clos-dispatch-benchmark.ss {{ quote(workload) }}

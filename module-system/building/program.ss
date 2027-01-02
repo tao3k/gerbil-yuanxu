@@ -6,7 +6,8 @@ prelude: :gerbil/core
         (only-in :std/list/list delete-duplicates/hash append-map)
         (only-in :std/encoding/json write-json read-json current-json-read-options make-JSONReadOptions)
         (only-in :tao3k/yuanxu/module-system/source/observations module-source-name? module-source-type))
-(import (only-in "program-activation.ss" program-activation-form))
+(import (only-in "program-activation.ss" program-activation-form)
+        (only-in "program-metadata.ss" find-static-module-file))
 (export yuanxu-project-compiled-program yuanxu-clean-compiled-program)
 
 (def program-stub-file "program__exe.scm")
@@ -18,11 +19,12 @@ prelude: :gerbil/core
 ;; The versioned compiler adapter lives here, never in a downstream Rust
 ;; parser. These are the same native graph operations used by compile-exe.
 (extern namespace: gxc
-  find-runtime-module-deps find-static-module-file static-module-name gerbil-runtime-modules
-  current-compile-gsc-options gcc-ld-options apply-generate-loader
+  static-module-name gerbil-runtime-modules
+  current-compile-gsc-options gcc-ld-options gerbil-configured-ld-options
+  gerbil-enable-shared? gerbil-rpath module-link-options apply-generate-loader
   compile-executable-module current-compile-invoke-gsc current-compile-output-dir
-  current-compile-keep-scm current-compile-identifiers current-compile-context
-  module-id->path-string)
+  current-compile-keep-scm current-compile-identifiers make-bound-identifier-table
+  current-compile-context module-id->path-string)
 
 ;; The compiler's link closure includes runtime: declarations made while
 ;; expanding macros. Only its executable loader plan describes activation.
@@ -97,7 +99,7 @@ prelude: :gerbil/core
       ;; accepts a Module Context, not a Prelude in the same unchecked slots.
       (when (module-context? context)
         (for-each (lambda (dependency) (walk dependency deferred?))
-                  (find-runtime-module-deps context))
+                  (core-runtime-module-deps context))
         (for-each (lambda (entry)
                     (let (source (template-source entry))
                       (when (module-context? source) (walk source #t))))
@@ -112,7 +114,8 @@ prelude: :gerbil/core
            gsc-options)
          (output (path-expand "program" output-dir))
          (context (import-module (string->symbol (string-append ":" (symbol->string entry)))))
-         (dependencies (find-runtime-module-deps context))
+         (_ (force-deferred-module-syntax! context))
+         (dependencies (core-runtime-module-deps context))
          ;; Registered contexts preserve nested module identity. Resolving
          ;; the loader's string as a new library can read its Gambit .scm and
          ;; manufacture an unrelated context (e.g. std/ffi~C-struct).
@@ -141,16 +144,12 @@ prelude: :gerbil/core
                    (current-compile-output-dir output-dir)
                    (current-compile-keep-scm #t)
                    (current-compile-gsc-options native-gsc-options)
-                   (current-compile-identifiers (make-hash-table-eq))
+                   (current-compile-identifiers (make-bound-identifier-table))
                    (current-compile-context `((project-compiled-program ,entry))))
       (compile-executable-module context
         [invoke-gsc: #f keep-scm: #t optimize: #t output-file: output
          gsc-options: native-gsc-options]))
     (let* ((home (gerbil-home))
-           (link-options (append
-              (parameterize ((current-compile-gsc-options native-gsc-options))
-                (gcc-ld-options))
-              (call-with-input-file (path-expand "lib/libgerbil.ldd" home) read)))
            (modules
             (map (lambda (id)
                    (let* ((scm (find-static-module-file id))
@@ -161,8 +160,14 @@ prelude: :gerbil/core
                          (hash-put! module "deferred" #t))
                        module)))
                  ids)))
+      (def runtime-contexts
+        (map (lambda (imp)
+               (let (ctx (import-module imp))
+                 (force-deferred-module-syntax! ctx)
+                 ctx))
+             runtime-imports))
       (def templates
-        (program-template-contexts (append contexts (map import-module runtime-imports))))
+        (program-template-contexts (append contexts runtime-contexts)))
       (let* ((stub (path-expand program-stub-file output-dir))
                (base (delete-duplicates/hash
                        (append gerbil-runtime-modules
@@ -185,15 +190,25 @@ prelude: :gerbil/core
                         modules))
           (program-register-builtins! stub base
             (filter (cut hash-ref <> "deferred" #f) modules) by-path aliases))
-      (call-with-output-file (path-expand program-manifest-file output-dir)
-        (lambda (port)
-          (write-json
-           port
-           (hash ("schema" program-schema)
-                 ("modules" (list->vector modules))
-                 ("stub" (path-expand program-stub-file output-dir))
-                 ("library_dir" (path-expand "lib" home))
-                 ("link_options" (list->vector link-options)))))))))
+      (let* ((libdir (path-expand "lib" home))
+             (link-options
+              (append
+                (parameterize ((current-compile-gsc-options native-gsc-options))
+                  (gcc-ld-options))
+                (gerbil-configured-ld-options)
+                (if (gerbil-enable-shared?)
+                  [(gerbil-rpath libdir)]
+                  [])
+                (module-link-options (map (cut hash-ref <> "scm") modules)))))
+        (call-with-output-file (path-expand program-manifest-file output-dir)
+          (lambda (port)
+            (write-json
+             port
+             (hash ("schema" program-schema)
+                   ("modules" (list->vector modules))
+                   ("stub" (path-expand program-stub-file output-dir))
+                   ("library_dir" libdir)
+                   ("link_options" (list->vector link-options))))))))))
 
 
 (def (yuanxu-clean-compiled-program (output-dir : :string))
@@ -302,7 +317,7 @@ prelude: :gerbil/core
                  (newline port)
                  (write `(yuanxu-observe-program-metadata ,observation ',imports ',(load-path)) port))))
            (child (open-process
-                    [path: (path-expand "bin/gxi" (gerbil-home))
+                    [path: "gxi"
                      arguments: ["-:debug=q" "-e" expression]
                      stdin-redirection: #f stdout-redirection: #f stderr-redirection: #f]))
            (status (process-status child)))
@@ -323,7 +338,8 @@ prelude: :gerbil/core
                              (list id (find-static-module-file id)))))
                     (append
                       (apply append (map (lambda (ctx)
-                                           (append (find-runtime-module-deps ctx) [ctx]))
+                                           (force-deferred-module-syntax! ctx)
+                                           (append (core-runtime-module-deps ctx) [ctx]))
                                          (map import-module imports)))
                       templates))))
           (seen (list->hash-table (map (lambda (id) (cons id #t))

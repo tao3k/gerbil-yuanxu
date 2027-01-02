@@ -74,7 +74,7 @@
 (def build-graph-producer
   (module-binding-action "tao3k/yuanxu/module-system/source/build" 'module-build-graph/linked))
 (def module-test-source
-  (module-binding-action "tao3k/yuanxu/module-system/building/test-projection" 'module-owner-test-projection))
+  (module-binding-action "tao3k/yuanxu/module-system/testing/projection" 'module-owner-test-projection))
 (def build-package-source-inspector
   (module-binding-action "tao3k/yuanxu/module-system/source/build" 'module-build-package-source-inspector))
 (def publication-reader-producer

@@ -4,7 +4,7 @@
         (only-in :std/io/tempfile call-with-temporary-directory)
         (only-in :clan/poo/object .get)
         (only-in :tao3k/yuanxu/module-system/building/source-closure package-library-spec/source-context)
-        (only-in :tao3k/yuanxu/module-system/source/module-scan
+        (only-in :tao3k/yuanxu/module-system/epoch/scanner
                  scan-module-source-unit module-source-unit-deps
                  module-source-unit-identity module-source-unit-unknown-heads
                  module-source-unit-local-import-macro?)
@@ -50,6 +50,8 @@
             (string-append "(import (only-in :" provider-id "/helpers/value value)) (export facade-value) (def facade-value value)\n"))
           (write-source (path-expand "modules/service/interface.ss" provider)
             "(import :clan/poo/object (only-in \"./types.ss\" Scope)) (export Service) (.def Service identity: 'service core: (.o scope-contract: Scope exports: (.o value: 1)) features: (.o))\n")
+          (write-source (path-expand "modules/service/build.ss" provider)
+            "(import (only-in :clan/poo/object .def .o)) (export Build) (.def Build defbuild-script: (.o spec: '(\"types\" \"objects\" \"config\" \"interface\")))\n")
           (write-source (path-expand "modules/client/interface.ss" consumer)
             "(import :clan/poo/object (only-in \"./types.ss\" Scope) (only-in \"../../helpers/facade.ss\" facade-value)) (export Client) (.def Client identity: 'client core: (.o scope-contract: Scope exports: (.o value: facade-value)) features: (.o))\n")
           (write-source (path-expand "modules/client/entry.ss" consumer)

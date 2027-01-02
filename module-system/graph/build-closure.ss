@@ -14,13 +14,10 @@
         (only-in :std/string/path path-absolute? path-default-extension)
         (only-in :tao3k/yuanxu/module-system/epoch/cache
                  epoch-now-seconds capture-raw-file-stamp capture-raw-dir-stamp
-                 raw-stamp-current?
-                 epoch-load-unit-index epoch-store-unit-index! epoch-store-build-spec!
-                 epoch-load-ssi-macro-cache epoch-store-ssi-macro-cache!)
+                 raw-stamp-current?)
         (only-in :tao3k/yuanxu/module-system/epoch/objects
                  make-source-epoch epoch-watch-file! epoch-watch-dir!
-                 epoch-watch-absent! epoch-stamps-vector
-                 epoch-store-read epoch-store-write! epoch-store-gc!)
+                 epoch-watch-absent! epoch-stamps-vector)
         (only-in :tao3k/yuanxu/module-system/epoch/scanner
                  module-source-unit? module-source-unit-path
                  module-source-unit-identity module-source-unit-deps
@@ -136,11 +133,10 @@
               (hash-put! seen bin-key target)))))
       spec)))
 
-;; Fast foreign macro-risk check for external `:pkg/mod` imports backed by:
-;;   1. Pure syntactic pre-filter on `only-in` / `prefix-in` (avoids loading
-;;      foreign `.ssi` files when none of the bound names can match `unknown-heads`).
-;;   2. Persistent stat-validated `.ssi` macro cache on disk.
-(def (foreign-import-macro-risk? ssi-cache ssi-disk-cache ssi-dirty-box now dep unknown-heads)
+;; Fast foreign macro-risk check for external `:pkg/mod` imports backed by
+;; a pure syntactic pre-filter on `only-in` / `prefix-in` and an in-memory
+;; per-invocation `.ssi` macro cache.
+(def (foreign-import-macro-risk? ssi-cache dep unknown-heads)
   (let ((target (vector-ref dep 0))
         (kind (vector-ref dep 1))
         (bindings (vector-ref dep 2)))
@@ -157,51 +153,24 @@
          (let ((macros
                 (if (hash-key? ssi-cache target)
                   (hash-ref ssi-cache target)
-                  (let* ((resolved (with-catch (lambda (_) #f)
-                                     (lambda () (core-resolve-library-module-path target))))
-                         (disk-row (and (string? resolved) (hash-get ssi-disk-cache target)))
-                         (cached-hit
-                          (and disk-row
-                               (equal? (vector-ref disk-row 1) resolved)
-                               (raw-stamp-current?
-                                 (vector 'file resolved
-                                         (vector-ref disk-row 2)
-                                         (vector-ref disk-row 3)
-                                         (vector-ref disk-row 4)
-                                         (vector-ref disk-row 5)
-                                         (vector-ref disk-row 6))
-                                 now)
-                               (vector-ref disk-row 7))))
-                    (if cached-hit
-                      (begin
-                        (hash-put! ssi-cache target cached-hit)
-                        cached-hit)
-                      (let ((m (with-catch (lambda (_) 'unknown)
-                                 (lambda ()
-                                   (let ((ctx (core-import-module target)))
-                                     (if (not (module-context? ctx))
-                                       'unknown
-                                       (let ((tbl (expander-context-table ctx))
-                                             (res '()))
-                                         (for-each
-                                           (lambda (ex)
-                                             (when (and (module-export? ex) (fx= (module-export-phi ex) 0))
-                                               (let* ((key (module-export-key ex))
-                                                      (bind (and tbl (hash-get tbl key))))
-                                                 (when (or (syntax-binding? bind) (import-binding? bind))
-                                                   (set! res (cons (module-export-name ex) res))))))
-                                           (module-context-export ctx))
-                                         res)))))))
-                        (hash-put! ssi-cache target m)
-                        (when (and (list? m) (string? resolved))
-                          (let ((st (capture-raw-file-stamp resolved)))
-                            (when st
-                              (hash-put! ssi-disk-cache target
-                                (vector target resolved
-                                        (vector-ref st 2) (vector-ref st 3) (vector-ref st 4)
-                                        (vector-ref st 5) (vector-ref st 6) m))
-                              (set-box! ssi-dirty-box #t))))
-                        m))))))
+                  (let ((m (with-catch (lambda (_) 'unknown)
+                             (lambda ()
+                               (let ((ctx (core-import-module target)))
+                                 (if (not (module-context? ctx))
+                                   'unknown
+                                   (let ((tbl (expander-context-table ctx))
+                                         (res '()))
+                                     (for-each
+                                       (lambda (ex)
+                                         (when (and (module-export? ex) (fx= (module-export-phi ex) 0))
+                                           (let* ((key (module-export-key ex))
+                                                  (bind (and tbl (hash-get tbl key))))
+                                             (when (or (syntax-binding? bind) (import-binding? bind))
+                                               (set! res (cons (module-export-name ex) res))))))
+                                       (module-context-export ctx))
+                                     res)))))))
+                    (hash-put! ssi-cache target m)
+                    m))))
            (cond
             ((eq? macros 'unknown) #t)
             ((null? macros) #f)
@@ -446,15 +415,12 @@
     (when (let ((ws (or windows (list intent))))
             (ormap (lambda (w) (and (.slot? w 'profile) (.ref w 'profile))) ws))
       (bail #f))
-    ;; Prepare per-package SourceUnit index & scan caches.
-    (def unit-index (epoch-load-unit-index root))
-    (def index-dirty-box (box #f))
+    ;; Prepare per-invocation in-memory SourceUnit & scan caches (zero private disk cache).
+    (def unit-index (make-hash-table))
     (def scan-memo (make-hash-table))
     (def prelude-cache (make-hash-table-eq))
     (def dir-pkg-cache (make-hash-table))
     (def ssi-cache (make-hash-table-eq))
-    (def ssi-disk-cache (epoch-load-ssi-macro-cache))
-    (def ssi-dirty-box (box #f))
     (def colon-path-memo (make-hash-table-eq))
     (def dep-paths-memo (make-hash-table))
     (def +missing-colon+ (gensym 'missing-colon))
@@ -498,12 +464,11 @@
     (def (scan-batch! paths)
       (let ((todo (delete-duplicates/hash (filter (lambda (p) (not (hash-key? scan-memo p))) paths))))
         (when (pair? todo)
-          (let-values (((results dirty?)
+          (let-values (((results _dirty?)
                         (epoch-scan-units-batch! todo unit-index: unit-index
                                                  prelude-cache: prelude-cache
                                                  dir-pkg-cache: dir-pkg-cache
                                                  now: now)))
-            (when dirty? (set-box! index-dirty-box #t))
             (for-each
               (lambda (entry)
                 (let ((p (car entry))
@@ -794,7 +759,7 @@
                                     (if lp
                                       (unless (hash-key? wave-seen lp)
                                         (set! next (cons lp next)))
-                                      (when (foreign-import-macro-risk? ssi-cache ssi-disk-cache ssi-dirty-box now dep
+                                      (when (foreign-import-macro-risk? ssi-cache dep
                                               (module-source-unit-unknown-heads u))
                                         (bail #f))))))))
                             (module-source-unit-deps u)))))
@@ -871,24 +836,10 @@
              (final-retained-spec (reverse (unbox retained-spec-box)))
              (final-spec (append final-module-spec final-retained-spec))
              (final-identities (reverse (unbox identities-box))))
-        (module-source-measure-operation 'v2-validate-and-store
+        (module-source-measure-operation 'v2-validate
           (lambda ()
             (verify-build-spec-rows! final-spec)
-            (when (unbox index-dirty-box)
-              (epoch-store-unit-index! root unit-index))
-            (when (unbox ssi-dirty-box)
-              (epoch-store-ssi-macro-cache! ssi-disk-cache))
-            (let ((stamps (epoch-stamps-vector epoch))
-                  (store (.ref epoch 'store)))
-              (epoch-store-build-spec! init-norm declaration command-datum retained
-                                       stamps final-spec final-identities #f)
-              ;; When :std/make/cas is active (e.g. build.ss --cas / daemon / remote CAS),
-              ;; mirror the verified BuildSpec manifest into the shared CAS store + auto-GC.
-              (when (eq? (.ref store 'backend) 'std-cas)
-                (epoch-store-write! store 'specs
-                  (list init-norm command-datum retained)
-                  (vector stamps final-spec final-identities #f))
-                (epoch-store-gc! store))
+            (let ((stamps (epoch-stamps-vector epoch)))
               (.o (spec := final-spec)
                   (identities := final-identities)
                   (foreign? := #f)

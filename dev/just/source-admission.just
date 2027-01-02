@@ -67,14 +67,14 @@ test-slot-read-replay-resume directory:
     export CORE_REPLAY_CORE="$(pwd)/"
     (cd "$CORE_REPLAY_ROOT/source/clan/poo"; rg --files -0 -g '*.ss' -g '*.scm' | sort -z | xargs -0 shasum -a 256) > "$CORE_REPLAY_ROOT/dependency-source.sha256"
     log="$(mktemp "$CORE_REPLAY_ROOT/compile-XXXXXX.log")"
-    GERBIL_PATH="${GERBIL_TEST_HOST_PATH:-$HOME/.gerbil}" GERBIL_LOADPATH="$CORE_REPLAY_ROOT/lib:$CORE_REPLAY_ROOT/source:$(pwd):${GERBIL_TEST_HOST_PATH:-$HOME/.gerbil}/lib" env -u SDKROOT timeout --foreground --signal=TERM --kill-after=5s 120s gxi {{ gerbil_test_runtime_options }} t/qualification/slot-read-replay/compile.ss > "$log" 2>&1
+    GERBIL_PATH="${GERBIL_TEST_HOST_PATH:-${GERBIL_PATH:-$PWD/.gerbil}}" GERBIL_LOADPATH="$CORE_REPLAY_ROOT/lib:$CORE_REPLAY_ROOT/source:$(pwd):${GERBIL_TEST_HOST_PATH:-${GERBIL_PATH:-$PWD/.gerbil}}/lib" env -u SDKROOT timeout --foreground --signal=TERM --kill-after=5s 120s gxi {{ gerbil_test_runtime_options }} t/qualification/slot-read-replay/compile.ss > "$log" 2>&1
     log="$(mktemp "$CORE_REPLAY_ROOT/test-XXXXXX.log")"
-    GERBIL_PATH="${GERBIL_TEST_HOST_PATH:-$HOME/.gerbil}" GERBIL_LOADPATH="$CORE_REPLAY_ROOT/lib:$(pwd):${GERBIL_TEST_HOST_PATH:-$HOME/.gerbil}/lib" just test-file t/slot-read-replay-test.ss 2>&1 | tee "$log"
+    GERBIL_PATH="${GERBIL_TEST_HOST_PATH:-${GERBIL_PATH:-$PWD/.gerbil}}" GERBIL_LOADPATH="$CORE_REPLAY_ROOT/lib:$(pwd):${GERBIL_TEST_HOST_PATH:-${GERBIL_PATH:-$PWD/.gerbil}}/lib" just test-file t/slot-read-replay-test.ss 2>&1 | tee "$log"
 
 test-slot-read-costs directory file label:
     #!/usr/bin/env bash
     set -euo pipefail
-    YUANXU_READ_COST_LABEL="{{ label }}" GERBIL_LOADPATH="{{ directory }}/lib:{{ directory }}/source:$(pwd):$HOME/.gerbil/lib" just test-file "{{ file }}"
+    YUANXU_READ_COST_LABEL="{{ label }}" GERBIL_LOADPATH="{{ directory }}/lib:{{ directory }}/source:$(pwd):${GERBIL_PATH:-$PWD/.gerbil}/lib" just test-file "{{ file }}"
 
 # Body-only hook correction: keep dependents only with unchanged interface bindings.
 test-slot-read-replay-object directory:
@@ -85,7 +85,7 @@ test-slot-read-replay-object directory:
     cp "$CORE_REPLAY_ROOT/lib/clan/poo/object.ssi" "$CORE_REPLAY_ROOT/object-before.ssi"
     (cd "$CORE_REPLAY_ROOT/source/clan/poo"; rg --files -0 -g '*.ss' -g '*.scm' | sort -z | xargs -0 shasum -a 256) > "$CORE_REPLAY_ROOT/dependency-source.sha256"
     log="$(mktemp "$CORE_REPLAY_ROOT/object-XXXXXX.log")"
-    CORE_REPLAY_OBJECT_ONLY=yes GERBIL_PATH="${GERBIL_TEST_HOST_PATH:-$HOME/.gerbil}" GERBIL_LOADPATH="$CORE_REPLAY_ROOT/lib:$CORE_REPLAY_ROOT/source:$(pwd):${GERBIL_TEST_HOST_PATH:-$HOME/.gerbil}/lib" env -u SDKROOT timeout --foreground --signal=TERM --kill-after=5s 120s gxi {{ gerbil_test_runtime_options }} t/qualification/slot-read-replay/compile.ss > "$log" 2>&1
+    CORE_REPLAY_OBJECT_ONLY=yes GERBIL_PATH="${GERBIL_TEST_HOST_PATH:-${GERBIL_PATH:-$PWD/.gerbil}}" GERBIL_LOADPATH="$CORE_REPLAY_ROOT/lib:$CORE_REPLAY_ROOT/source:$(pwd):${GERBIL_TEST_HOST_PATH:-${GERBIL_PATH:-$PWD/.gerbil}}/lib" env -u SDKROOT timeout --foreground --signal=TERM --kill-after=5s 120s gxi {{ gerbil_test_runtime_options }} t/qualification/slot-read-replay/compile.ss > "$log" 2>&1
     just test-slot-read-replay-interface "$CORE_REPLAY_ROOT"
 
 test-slot-read-replay-interface directory:
@@ -97,6 +97,6 @@ test-slot-read-replay-regression directory:
     qualification_root="{{ directory }}"
     for file in scenarios/gitea-postgresql/tests/config-test.ss t/gitea-postgresql-publication-test.ss t/gitea-json-configuration-test.ss t/gitea-postgresql-relocation-test.ss; do
       log="$(mktemp "$qualification_root/regression-XXXXXX.log")"
-      GERBIL_PATH="${GERBIL_TEST_HOST_PATH:-$HOME/.gerbil}" GERBIL_LOADPATH="$qualification_root/lib:$(pwd):${GERBIL_TEST_HOST_PATH:-$HOME/.gerbil}/lib" just test-file "$file" > "$log" 2>&1
+      GERBIL_PATH="${GERBIL_TEST_HOST_PATH:-${GERBIL_PATH:-$PWD/.gerbil}}" GERBIL_LOADPATH="$qualification_root/lib:$(pwd):${GERBIL_TEST_HOST_PATH:-${GERBIL_PATH:-$PWD/.gerbil}}/lib" just test-file "$file" > "$log" 2>&1
       tail -5 "$log"
     done

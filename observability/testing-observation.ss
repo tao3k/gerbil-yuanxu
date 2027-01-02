@@ -318,8 +318,8 @@
 ;; Tracing is another explicit runtime entry, with fresh observation state
 ;; per Case. The shared action retains neither its procedure nor results.
 (def retention-observer
-  (module-entry-action 'tao3k/yuanxu/module-system/building/test-observation "tao3k/yuanxu/module-system/building/test-retention"
-    'tao3k/yuanxu/module-system/building/test-retention#observe-read-dependencies))
+  (module-entry-action 'tao3k/yuanxu/observability/testing-observation "tao3k/yuanxu/observability/testing-retention"
+    'tao3k/yuanxu/observability/testing-retention#observe-read-dependencies))
 
 (def (observe-module-test run)
   (using (run : :procedure)

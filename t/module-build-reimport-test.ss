@@ -83,7 +83,7 @@
           (check-equal? (filter (lambda (name)
                                   (or (string-prefix? "modules/nix/" name)
                                       (string-prefix? "modules/opentofu/" name))) names) '())
-          (def lib (path-expand "lib/tao3k/yuanxu" (getenv "GERBIL_PATH")))
+          (def lib (path-expand "tao3k/yuanxu" (path-expand "lib" (getenv "GERBIL_PATH"))))
           (run "compile")
           (current!)
           (for-each (lambda (name)

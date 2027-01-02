@@ -23,7 +23,7 @@
       (call-with-input-file (path-expand "program.json" output) read-json)))
   (def modules (hash-ref plan "modules"))
   (def rows (if (vector? modules) (vector->list modules) modules))
-  (def gsc (path-expand "bin/gsc" (gerbil-home)))
+  (def gsc "gsc")
   (def (compile arguments) (run-process [gsc arguments ...]))
   (def objects '())
   (def inputs

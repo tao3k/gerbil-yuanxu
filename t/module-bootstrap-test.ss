@@ -365,7 +365,7 @@
       (def roots
         (map core-import-module
           '(:tao3k/yuanxu/module-system/building/build-projection
-            :tao3k/yuanxu/module-system/building/configuration-source)))
+            :tao3k/yuanxu/module-system/source/configuration-source)))
       (def expected (make-hash-table))
       (def repeated 0)
       (for-each (lambda (root)

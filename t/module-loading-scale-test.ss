@@ -6,7 +6,7 @@
         (only-in :std/error Error? Error-message)
         (only-in :std/io/tempfile make-temporary-file-name clear-temporary-file!)
         (only-in :tao3k/yuanxu/module-system/interface yuanxu-load-modules)
-        (only-in :tao3k/yuanxu/module-system/building/test-projection module-test-projection)
+        (only-in :tao3k/yuanxu/module-system/testing/projection module-test-projection)
         (only-in :tao3k/yuanxu/module-system/source/selection select-module-graph)
         (only-in :tao3k/yuanxu/module-system/graph/funs module-closure)
         (only-in :tao3k/yuanxu/module-system/source/admission current-module-source-observer)
