@@ -78,6 +78,9 @@ import YuanxuProof.Admission.CoreBuildPublication
 import YuanxuProof.FeatureSystem.Resolution
 import YuanxuProof.FeatureSystem.Extension
 import YuanxuProof.FeatureSystem.SealedScopeBridge
+import YuanxuProof.FeatureSystem.FamilyAndDictionary
+import YuanxuProof.FeatureSystem.RetroactiveSuiteAndContract
+import YuanxuProof.FeatureSystem.EffectivePlanSoundness
 import YuanxuProof.ModuleSystem.Building.DualPlaneSlicing
 import YuanxuProof.Modules.Funflow.Context
 import YuanxuProof.Modules.Funflow.CausalCut
@@ -691,6 +694,35 @@ run_cmd do
       `YuanxuProof.FeatureSystem.SealedScopeBridge.subjective_profile_nested_restores_ambient,
       `YuanxuProof.FeatureSystem.SealedScopeBridge.subjective_profile_fallback_to_core,
       `YuanxuProof.FeatureSystem.SealedScopeBridge.subjective_profile_override_selected,
+      `YuanxuProof.FeatureSystem.FamilyAndDictionary.sealed_family_member_refused,
+      `YuanxuProof.FeatureSystem.FamilyAndDictionary.family_replace_on_extend_only_refused,
+      `YuanxuProof.FeatureSystem.FamilyAndDictionary.sealed_family_member_preserved,
+      `YuanxuProof.FeatureSystem.FamilyAndDictionary.replace_barrier_truncates_ancestors,
+      `YuanxuProof.FeatureSystem.FamilyAndDictionary.diamond_family_deduplicates_shared_base,
+      `YuanxuProof.FeatureSystem.FamilyAndDictionary.witness_dictionary_excludes_inactive_features,
+      `YuanxuProof.FeatureSystem.FamilyAndDictionary.witness_dictionary_parity_with_dynamic_invoke,
+      `YuanxuProof.FeatureSystem.FamilyAndDictionary.witness_dictionary_is_sealed,
+      `YuanxuProof.FeatureSystem.FamilyAndDictionary.subjective_specializer_eql_dominates_predicate_and_proto,
+      `YuanxuProof.FeatureSystem.FamilyAndDictionary.guarded_combination_rejects_failing_predicate,
+      `YuanxuProof.FeatureSystem.RetroactiveSuiteAndContract.family_contract_monotonic_rejects_replace,
+      `YuanxuProof.FeatureSystem.RetroactiveSuiteAndContract.family_contract_tree_only_rejects_diamond,
+      `YuanxuProof.FeatureSystem.RetroactiveSuiteAndContract.family_contract_missing_member_rejected,
+      `YuanxuProof.FeatureSystem.RetroactiveSuiteAndContract.family_contract_conforms_iff_no_violations,
+      `YuanxuProof.FeatureSystem.RetroactiveSuiteAndContract.sealed_suite_op_extension_refused,
+      `YuanxuProof.FeatureSystem.RetroactiveSuiteAndContract.merge_cannot_unseal_core_op,
+      `YuanxuProof.FeatureSystem.RetroactiveSuiteAndContract.closed_suite_excludes_inactive_feature_methods,
+      `YuanxuProof.FeatureSystem.RetroactiveSuiteAndContract.eager_snapshot_isolated_from_later_extensions,
+      `YuanxuProof.FeatureSystem.EffectivePlanSoundness.sealed_feature_plan_extension_refused,
+      `YuanxuProof.FeatureSystem.EffectivePlanSoundness.core_feature_plan_always_admitted,
+      `YuanxuProof.FeatureSystem.EffectivePlanSoundness.scope_filter_excludes_inactive_contributions,
+      `YuanxuProof.FeatureSystem.EffectivePlanSoundness.scope_filter_retains_all_core_contributions,
+      `YuanxuProof.FeatureSystem.EffectivePlanSoundness.planOptimize_preserves_eval,
+      `YuanxuProof.FeatureSystem.EffectivePlanSoundness.feature_flag_guard_active_folds_to_then,
+      `YuanxuProof.FeatureSystem.EffectivePlanSoundness.feature_flag_guard_inactive_folds_to_else,
+      `YuanxuProof.FeatureSystem.EffectivePlanSoundness.feature_flag_guard_folded_eliminates_guard,
+      `YuanxuProof.FeatureSystem.EffectivePlanSoundness.instrument_preserves_return_value,
+      `YuanxuProof.FeatureSystem.EffectivePlanSoundness.instrument_brackets_trace,
+      `YuanxuProof.FeatureSystem.EffectivePlanSoundness.unconstrained_sealed_bypass_counterexample,
       `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.cold_manifest_disjoint_from_facade,
       `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.dual_plane_selection_projects_both,
       `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.withdrawal_prunes_exclusive_feature_ffi,

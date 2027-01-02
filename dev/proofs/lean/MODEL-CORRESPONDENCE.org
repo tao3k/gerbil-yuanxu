@@ -82,6 +82,7 @@ are loaded by the audited root. Existing QNT construction schedules are reused.
 | [[file:YuanxuProof/FeatureSystem/Resolution.lean][FeatureSystem/Resolution]] | =module-system/feature/design/selection-lifecycle.org= (=feature/resolver.ss=) | Withdrawal-dominant =implies= fixed-point closure, declared-origin bound, requirement/implied topological order, conflict freedom, hard-requirement withdrawal refusal, and unguarded =implies= counterexample | Concrete finite feature IDs and explicit order schedules; Scheme graph scheduling correspondence remains native |
 | [[file:YuanxuProof/FeatureSystem/Extension.lean][FeatureSystem/Extension]] | =module-system/feature/design/extension-algebra.org= (=feature/extension.ss=) | Default-closed sealed Core preservation and refusal, =append=/=union=/=merge= additive preservation, =ambiguousOverrideConflict= causal linearization guard, monotonic contracts, global =by-tag= Profile sealing, and unconstrained-=refine= / unguarded-override counterexamples | Concrete association-list slot model and decidable contract predicates; POO runtime write-fence correspondence remains native |
 | [[file:YuanxuProof/FeatureSystem/SealedScopeBridge.lean][FeatureSystem/SealedScopeBridge]] | =module-system/feature/{scope,protocol}.ss=, =module-system/source/{link,publication}.ss= | Fail-closed =unconstrainedRefineForbidden= on sealed Cores, default-closed unannounced write refusal, verb/policy soundness, sealed Core slot preservation across linking, orthogonal protocol Core immutability & active-feature gate, and pure functional subjective profile ambient restoration & Core fallback (10 theorems) | Finite tagged contributions, orthogonal protocol op table, and ambient profile stack; runtime `gerbil-poo` `OrthogonalProtocol` / `SubjectiveGeneric` and linker stage hooks verified natively in =t/feature-sealed-scope-bridge-test.ss= |
+| [[file:YuanxuProof/FeatureSystem/FamilyAndDictionary.lean][FeatureSystem/FamilyAndDictionary]] | =module-system/feature/{family,protocol}.ss= | Default-closed sealed nested family member refusal and preservation, =replace= policy guardrail and ancestor truncation, C4 diamond shared-base deduplication, static witness dictionary inactive-feature exclusion, static-vs-dynamic semantic parity, dictionary sealing, generalized specializer specificity ordering, and guarded =MethodCombination= fail-closed rejection (10 theorems) | Concrete finite family layers, distinct operation IDs, and decidable guard predicates; runtime =gerbil-poo@2ba22959= =NestedFamily.= / =MethodDictionary.= / =SubjectiveSpecializerGeneric.= verified natively in =t/feature-family-dictionary-test.ss= |
 | [[file:YuanxuProof/Graph/Operations.lean][Graph/Operations]] | =graph/apply.ss= | Ordered single pass, non-fixed-point control, live edge endpoints | Concrete slot primitives and coalescing are also modeled in Graph/Payload |
 | [[file:YuanxuProof/Graph/Payload.lean][Graph/Payload]] | =graph/contribution.ss= | Stable-distinct append/prepend, value removal, slot frame and adjacent append fusion | Finite list-valued payload projection; no second node/traversal implementation |
 | [[file:YuanxuProof/ModuleSystem/Authoring/Queries.lean][ModuleSystem/Authoring/Queries]] | =module-system/authoring/admission.ss= | Query-name detection, structural raw-initializer rejection and named projection acceptance | Bounded reader datum fragment; not semantic evaluation of arbitrary Scheme |
@@ -1362,3 +1363,42 @@ owners contained 901 record identities on 109 receivers. The remaining 15
 records per preparation do not belong to that intersection. The diagnostic
 expands public dependency projections to compare actual record identities;
 its timing cannot qualify the production path.
+
+* Feature System Structural Contracts and Retroactive Suites
+
+=YuanxuProof.FeatureSystem.RetroactiveSuiteAndContract= formalizes the alignment
+of =module-system/feature/family.ss= and =module-system/feature/suite.ss= onto
+=gerbil-poo= (=:clan/poo/mop/methods/family-contracts= and
+=:clan/poo/mop/methods/retroactive=):
+
+- =FamilyContract.= structural conformance (monotonicity, BETA suffix,
+  tree-only DAG, member mode, and required slot predicates) fails closed via
+  =assert-feature-family-conforms!= whenever any violation is present.
+- =OpenGenericSuite.= / =ClosedSuite.= enforces default-closed Core
+  =extension-points= on both =extend-feature-suite= and conservative policy
+  intersection in =merge-feature-suites=, statically excludes withdrawn or
+  inactive feature methods during scope closure, isolates eager snapshots from
+  later retroactive extensions, and ties lazy open-recursion fixpoints with
+  call-by-need method factories.
+
+* Feature System EffectivePlan IR and Static Guard Specialization
+
+=YuanxuProof.FeatureSystem.EffectivePlanSoundness= formalizes the alignment of
+=module-system/feature/plan.ss= onto =gerbil-poo= (=:clan/poo/mop/methods/plan=):
+
+- Default-closed Core =extension-policy= rejects non-core contributions to
+  sealed operations (=sealed_feature_plan_extension_refused=) while always
+  admitting Core contributions (=core_feature_plan_always_admitted=), contrasted
+  with an unconstrained bypass counterexample.
+- Scope filtering excludes withdrawn/inactive feature contributions while
+  retaining all Core contributions (=scope_filter_excludes_inactive_contributions=,
+  =scope_filter_retains_all_core_contributions=).
+- Algebraic =planOptimize= preserves exact trace and return-value semantics for
+  every plan with consistent constant guards (=planOptimize_preserves_eval=).
+- Static profile-time feature-flag guards fold active features to =thenPlan=
+  and inactive/withdrawn features to =elsePlan=, eliminating guard nodes when
+  branches are guard-free (=feature_flag_guard_active_folds_to_then=,
+  =feature_flag_guard_inactive_folds_to_else=,
+  =feature_flag_guard_folded_eliminates_guard=).
+- Non-intrusive phase instrumentation brackets traces while preserving return
+  values (=instrument_preserves_return_value=, =instrument_brackets_trace=).

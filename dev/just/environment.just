@@ -2,9 +2,10 @@
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Runtime make and its backend executor share this bounded CPU budget.
-# Explicit caller/CI budgets win; test execution remains serial and heap fenced.
+# Runtime make and isolated parallel test workers share bounded CPU budgets.
+# Explicit caller/CI budgets win; every worker remains heap fenced via GAMBOPT.
 export GERBIL_BUILD_CORES := env_var_or_default("GERBIL_BUILD_CORES", num_cpus())
+export GERBIL_TEST_CORES := env_var_or_default("GERBIL_TEST_CORES", num_cpus())
 
 gerbil_test_max_heap := env_var_or_default("GERBIL_TEST_MAX_HEAP", "2G")
 

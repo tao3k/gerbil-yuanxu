@@ -5,6 +5,8 @@
 
 ;;; Reusable algorithmic functions for the Yuanxu core.
 
+(import (only-in :gerbil/runtime/hash Table))
+
 (export yuanxu-memoize
         yuanxu-read-datums/append-map
         yuanxu-scheme-datum-find
@@ -81,11 +83,11 @@
 (def (yuanxu-make-value-index)
   (make-hash-table))
 
-(def (yuanxu-value-index-put! (index :~ hash-table?) id value)
+(def (yuanxu-value-index-put! (index :- (Table :t :t)) id value)
   (hash-put! index id value)
   index)
 
-(def (yuanxu-value-index-ref (index :~ hash-table?) id)
+(def (yuanxu-value-index-ref (index :- (Table :t :t)) id)
   (if (hash-key? index id)
     (values #t (hash-get index id))
     (values #f #f)))
@@ -122,15 +124,14 @@
           (loop (cdr rest)
                 (if (null? dependencies) (cons id ready-rev) ready-rev)))))))
 
-(def (yuanxu-frontier-insert id ids ordinals)
-  (using ((ids :- :list) (ordinals :~ hash-table?))
-    (cond
+(def (yuanxu-frontier-insert id (ids :- :list) (ordinals :- (Table :t :t)))
+  (cond
    ((null? ids) (list id))
    ((< (hash-get ordinals id) (hash-get ordinals (car ids)))
     (cons id ids))
    (else
     (cons (car ids)
-          (yuanxu-frontier-insert id (cdr ids) ordinals))))))
+          (yuanxu-frontier-insert id (cdr ids) ordinals)))))
 
 (def (yuanxu-frontier-remove id ids)
   (using (ids :- :list)

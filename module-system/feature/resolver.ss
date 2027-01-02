@@ -4,7 +4,8 @@
 
 ;;; Boundary: resolves feature-profile selections into deterministic feature sets.
 ;;; Invariant: dependency closure cannot introduce an undeclared feature identity.
-(import (runtime: :clan/poo/object)
+(import (only-in :gerbil/runtime/hash Table)
+        (runtime: :clan/poo/object)
         (prefix-in :clan/poo/graph/schedule graph.)
         (prefix-in :clan/poo/graph/scc scc.)
         (only-in :clan/poo/graph/computation Computation.)
@@ -38,9 +39,8 @@
     selections)
   (values index (reverse keys) (reverse diagnostics))))
 
-(def (missing-dependency-diagnostics selections index)
-  (using ((selections : :list) (index :~ hash-table?))
-    (foldr
+(def (missing-dependency-diagnostics (selections : :list) (index :- (Table :t :t)))
+  (foldr
    (lambda (selection diagnostics)
      (let* ((descriptor (selection-descriptor selection))
             (feature-id (selection-id selection)))
@@ -53,11 +53,10 @@
          (.ref descriptor 'requires))
         diagnostics)))
    '()
-   selections)))
+   selections))
 
-(def (conflict-diagnostics selections index)
-  (using ((selections : :list) (index :~ hash-table?))
-    (foldr
+(def (conflict-diagnostics (selections : :list) (index :- (Table :t :t)))
+  (foldr
    (lambda (selection diagnostics)
      (let* ((descriptor (selection-descriptor selection))
             (feature-id (selection-id selection)))
@@ -70,11 +69,10 @@
          (.ref descriptor 'conflicts))
         diagnostics)))
    '()
-   selections)))
+   selections))
 
-(def (selected-dependencies descriptor index)
-  (using ((descriptor :~ object?) (index :~ hash-table?))
-    (append
+(def (selected-dependencies (descriptor :~ object?) (index :- (Table :t :t)))
+  (append
    (filter-map
     (lambda (required-id)
       (and (hash-key? index required-id) required-id))
@@ -82,7 +80,7 @@
    (filter-map
     (lambda (optional-id)
       (and (hash-key? index optional-id) optional-id))
-    (.ref descriptor 'optional-requires)))))
+    (.ref descriptor 'optional-requires))))
 
 (def (schedule-feature-ids keys codes)
   (using ((keys : :list) (codes : :list))
@@ -112,15 +110,14 @@
   (using (reads : :list)
     (and (pair? reads) (cons key (.cc Computation. reads: reads)))))
 
-(def (topological-feature-selections keys index)
-  (using ((keys : :list) (index :~ hash-table?))
-    (def codes
+(def (topological-feature-selections (keys : :list) (index :- (Table :t :t)))
+  (def codes
     (filter-map
       (lambda (key)
         (dependency-code key (selected-dependencies (selection-descriptor (hash-ref index key)) index)))
       keys))
   (let-values (((ordered diagnostics) (schedule-feature-ids keys codes)))
-    (values (map (cut hash-ref index <>) ordered) diagnostics))))
+    (values (map (cut hash-ref index <>) ordered) diagnostics)))
 
 (def (schedule-core-rows (rows : :list))
   ;; The admitted owner closure supplies distinct keys and all required owners.

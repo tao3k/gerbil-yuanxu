@@ -43,26 +43,22 @@
 
 ;; : YuanxuGraphNodePrototype
 (def graph-node
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-node-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.node.v1)
-    (cons 'id #f)
-    (cons 'payload #f)
-    (cons 'metadata '())
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-node-prototype-kind+)
+      (schema := 'yuanxu.graph.node.v1)
+      (id := #f)
+      (payload := #f)
+      (metadata := '())
+      (runtime-executed := #f)))
 
 ;; : YuanxuGraphEdgePrototype
 (def graph-edge
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-edge-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.edge.v1)
-    (cons 'from #f)
-    (cons 'to #f)
-    (cons 'edge-kind 'dependency)
-    (cons 'metadata '())
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-edge-prototype-kind+)
+      (schema := 'yuanxu.graph.edge.v1)
+      (from := #f)
+      (to := #f)
+      (edge-kind := 'dependency)
+      (metadata := '())
+      (runtime-executed := #f)))
 
 ;; : YuanxuGraphPrototype
 (def (yuanxu-graph-declaration-values declarations)
@@ -90,39 +86,35 @@
 
 ;; : YuanxuGraphAnalysisPrototype
 (def graph-analysis
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-analysis-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.analysis.v1)
-    (cons 'graph-id #f)
-    (cons 'node-count 0)
-    (cons 'edge-count 0)
-    (cons 'root-ids '())
-    (cons 'terminal-ids '())
-    (cons 'reachable-ids '())
-    (cons 'dependency-cone '())
-    (cons 'topological-order #f)
-    (cons 'cycle-path #f)
-    (cons 'acyclic? #t)
-    (cons 'diagnostics '())
-    (cons 'metadata '())
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-analysis-prototype-kind+)
+      (schema := 'yuanxu.graph.analysis.v1)
+      (graph-id := #f)
+      (node-count := 0)
+      (edge-count := 0)
+      (root-ids := '())
+      (terminal-ids := '())
+      (reachable-ids := '())
+      (dependency-cone := '())
+      (topological-order := #f)
+      (cycle-path := #f)
+      (acyclic? := #t)
+      (diagnostics := '())
+      (metadata := '())
+      (runtime-executed := #f)))
 
 ;; : YuanxuGraphLoopAnalysisPrototype
 (def graph-loop-analysis
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-loop-analysis-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.loop-analysis.v1)
-    (cons 'graph-id #f)
-    (cons 'component-count 0)
-    (cons 'cyclic-component-count 0)
-    (cons 'components '())
-    (cons 'cyclic-components '())
-    (cons 'condensation-edges '())
-    (cons 'diagnostics '())
-    (cons 'metadata '())
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-loop-analysis-prototype-kind+)
+      (schema := 'yuanxu.graph.loop-analysis.v1)
+      (graph-id := #f)
+      (component-count := 0)
+      (cyclic-component-count := 0)
+      (components := '())
+      (cyclic-components := '())
+      (condensation-edges := '())
+      (diagnostics := '())
+      (metadata := '())
+      (runtime-executed := #f)))
 
 (def (yuanxu-graph-id? value) => :boolean
   (if (or (symbol? value)
@@ -359,25 +351,21 @@
   (yuanxu-graph-require "graph analysis id must be a stable id"
                           (yuanxu-graph-id? graph-id)
                           graph-id)
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-analysis-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.analysis.v1)
-    (cons 'graph-id graph-id)
-    (cons 'node-count node-count)
-    (cons 'edge-count edge-count)
-    (cons 'root-ids root-ids)
-    (cons 'terminal-ids terminal-ids)
-    (cons 'reachable-ids reachable-ids)
-    (cons 'dependency-cone dependency-cone)
-    (cons 'topological-order topological-order)
-    (cons 'cycle-path cycle-path)
-    (cons 'acyclic? (not cycle-path))
-    (cons 'diagnostics diagnostics)
-    (cons 'metadata (if (null? maybe-metadata)
-                      '()
-                      (car maybe-metadata)))
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-analysis-prototype-kind+)
+      (schema := 'yuanxu.graph.analysis.v1)
+      (graph-id := graph-id)
+      (node-count := node-count)
+      (edge-count := edge-count)
+      (root-ids := root-ids)
+      (terminal-ids := terminal-ids)
+      (reachable-ids := reachable-ids)
+      (dependency-cone := dependency-cone)
+      (topological-order := topological-order)
+      (cycle-path := cycle-path)
+      (acyclic? := (not cycle-path))
+      (diagnostics := diagnostics)
+      (metadata := (if (null? maybe-metadata) '() (car maybe-metadata)))
+      (runtime-executed := #f)))
 
 (def (yuanxu-graph-analysis? value) => :boolean
   (if (and (object? value)
@@ -405,19 +393,17 @@
    "graph loop analysis condensation edges must be a list"
    (list? condensation-edges)
    condensation-edges)
-  (object<-alist
-   (list
-    (cons 'kind +yuanxu-graph-loop-analysis-prototype-kind+)
-    (cons 'schema 'yuanxu.graph.loop-analysis.v1)
-    (cons 'graph-id graph-id)
-    (cons 'component-count (length components))
-    (cons 'cyclic-component-count (length cyclic-components))
-    (cons 'components components)
-    (cons 'cyclic-components cyclic-components)
-    (cons 'condensation-edges condensation-edges)
-    (cons 'diagnostics diagnostics)
-    (cons 'metadata (if (null? maybe-metadata) '() (car maybe-metadata)))
-    (cons 'runtime-executed #f))))
+  (.o (kind := +yuanxu-graph-loop-analysis-prototype-kind+)
+      (schema := 'yuanxu.graph.loop-analysis.v1)
+      (graph-id := graph-id)
+      (component-count := (length components))
+      (cyclic-component-count := (length cyclic-components))
+      (components := components)
+      (cyclic-components := cyclic-components)
+      (condensation-edges := condensation-edges)
+      (diagnostics := diagnostics)
+      (metadata := (if (null? maybe-metadata) '() (car maybe-metadata)))
+      (runtime-executed := #f)))
 
 (def (yuanxu-graph-loop-analysis? value) => :boolean
   (if (and (object? value)

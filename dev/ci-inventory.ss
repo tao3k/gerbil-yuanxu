@@ -80,18 +80,30 @@ prelude: :gerbil/base
   (displayln "TEST-GROUPS-OK"))
 
 
+(def serial-only-groups
+  '("dense-declarations" "dense-selection" "dense-values" "sparse-business"
+    "scale-declarations" "scale-runtime" "scale-packages"
+    "store-callbacks" "artifact-authority" "source-loader" "source-gateway"
+    "build-inputs" "compiled-module-tests"))
+
 (def (matrix-row group)
   (def files (discovered-files group))
   (def large (filter (cut string-suffix? "-10000-test.ss" <>) files))
   (unless (or (null? large) (= (length files) (length large)))
     (error "a CI group cannot widen another file's heap policy" group))
+  (def batch? (and (member group '("ops" "workflow")) #t))
+  (def parallel
+    (if (or batch? (<= (length files) 1) (member group serial-only-groups))
+      1
+      4))
   (list->hash-table
     (list (cons "group" group) (cons "files" (string-join
             (map (lambda (file)
                    (if (equal? file "t/mop-store-boundary-test.ss")
                      "t/qualification/mop-state/store-boundary-driver.ss" file)) files) "\n"))
           (cons "heap" (if (null? large) "2G" "4G"))
-          (cons "batch" (and (member group '("ops" "workflow")) #t))
+          (cons "batch" batch?)
+          (cons "parallel" parallel)
           (cons "deadline" (if (member group '("dense-declarations" "dense-selection"))
                              "730s" "600s")))))
 

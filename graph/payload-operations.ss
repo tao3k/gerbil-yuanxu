@@ -44,8 +44,9 @@
         (let loop ((rest base) (acc '()) (replaced? #f))
           (if (null? rest)
             (reverse (if replaced? acc (cons (yuanxu-graph-entry slot value) acc)))
-            (let ((cur (car rest)))
-              (if (and (not replaced?) (equal? (yuanxu-graph-entry-key cur) slot))
+            (let* ((cur (car rest))
+                   (cur-key (yuanxu-graph-entry-key cur)))
+              (if (and (not replaced?) (equal? cur-key slot))
                 (loop (cdr rest) (cons (yuanxu-graph-entry slot value) acc) #t)
                 (loop (cdr rest) (cons cur acc) replaced?))))))))
    (else

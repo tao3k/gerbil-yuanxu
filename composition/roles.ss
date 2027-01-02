@@ -4,7 +4,8 @@
 
 ;;; Shared POO composition and constant-slot overlay algorithms.
 ;;; Dynamic/self/super slots remain on the runtime .mix path. No product catalog.
-(import (only-in :clan/poo/object .o .@ .ref .mix .slot? object?
+(import (only-in :gerbil/runtime/hash Table)
+        (only-in :clan/poo/object .o .@ .ref .mix .slot? object?
                  $constant-slot-spec object<-fun .all-slots object-slots
                  object-supers make-object $constant-slot-spec?))
 
@@ -90,26 +91,24 @@
 (def (role-instance-overlay-compatible? role) => :boolean
   (role-instance-overlay-compatible?/seen role '()))
 
-(def (role-instance-overlay-owner-index/one keys source roles owners)
-  (using ((keys :- :list) (source :~ object?) (roles :- :list) (owners :~ hash-table?))
-    (if (null? keys)
-      (role-instance-overlay-owner-index roles owners)
-      (let (key (car keys))
-        (if (hash-key? owners key)
+(def (role-instance-overlay-owner-index/one (keys :- :list) (source :~ object?) (roles :- :list) (owners :- (Table :t :t)))
+  (if (null? keys)
+    (role-instance-overlay-owner-index roles owners)
+    (let (key (car keys))
+      (if (hash-key? owners key)
+          (role-instance-overlay-owner-index/one
+           (cdr keys) source roles owners)
+          (begin
+            (hash-put! owners key source)
             (role-instance-overlay-owner-index/one
-             (cdr keys) source roles owners)
-            (begin
-              (hash-put! owners key source)
-              (role-instance-overlay-owner-index/one
-               (cdr keys) source roles owners)))))))
+             (cdr keys) source roles owners))))))
 
-(def (role-instance-overlay-owner-index roles owners)
-  (using ((roles : :list) (owners :~ hash-table?))
-    (if (or (null? roles) (null? (cdr roles)))
-      owners
-      (let (source (car roles))
-        (role-instance-overlay-owner-index/one
-         (.all-slots source) source (cdr roles) owners)))))
+(def (role-instance-overlay-owner-index (roles : :list) (owners :- (Table :t :t)))
+  (if (or (null? roles) (null? (cdr roles)))
+    owners
+    (let (source (car roles))
+      (role-instance-overlay-owner-index/one
+       (.all-slots source) source (cdr roles) owners))))
 
 (def (role-instance-overlay-last roles)
   (using (roles : :pair)
@@ -121,12 +120,11 @@
   (using (roles : :list)
     (apply append (map .all-slots roles))))
 
-(def (role-instance-overlay-resolve owners fallback slot)
-  (using ((owners :~ hash-table?) (fallback :~ object?) (slot : :symbol))
-    (.ref (if (hash-key? owners slot)
-            (hash-ref owners slot)
-            fallback)
-        slot)))
+(def (role-instance-overlay-resolve (owners :- (Table :t :t)) (fallback :~ object?) (slot : :symbol))
+  (.ref (if (hash-key? owners slot)
+          (hash-ref owners slot)
+          fallback)
+        slot))
 
 (def (role-instance-overlay/compatible . roles)
   (let* ((owners

@@ -42,7 +42,7 @@ test-file path observe="false":
     case "{{ path }}" in
       *module-declaration-10000-test.ss|*module-runtime-selection-10000-test.ss) deadline=730s ;;
     esac
-    env -u SDKROOT timeout --signal=TERM --kill-after=5s "$deadline" gerbil "$runtime_options" test ${options[@]+"${options[@]}"} "{{ path }}"
+    env -u SDKROOT timeout --foreground --signal=TERM --kill-after=5s "$deadline" gerbil "$runtime_options" test ${options[@]+"${options[@]}"} "{{ path }}" < /dev/null
 
 # Fault injection uses fresh native module overlays and the same test-file gates.
 # Compilation is preparation; each test retains its existing heap/watchdog fence.
@@ -112,7 +112,7 @@ test-selected-modules:
     test -n "$selected"
     while IFS= read -r file; do files+=("$file"); done <<< "$selected"
     test "${#files[@]}" -gt 0
-    env -u SDKROOT timeout --signal=TERM --kill-after=5s 600s gerbil {{ gerbil_test_runtime_options }} test "${files[@]}"
+    env -u SDKROOT timeout --foreground --signal=TERM --kill-after=5s 600s gerbil {{ gerbil_test_runtime_options }} test "${files[@]}" < /dev/null
 
 verify-mop-store-boundary-runtime directory:
     #!/usr/bin/env bash
@@ -164,15 +164,34 @@ test-files group="all":
 test-ci-groups:
     @GERBIL_PATH="${GERBIL_PATH:-$PWD/.gerbil}" gxi {{ gerbil_test_runtime_options }} -e '(import (only-in "./dev/ci-inventory.ss" main))' -e '(main "--matrix")'
 
-# Each file retains a fresh official Gerbil process, including cold-load tests.
-# This alias supplies arguments only; no Harness or verdict parser exists here.
+# Each file retains a fresh isolated official Gerbil process (`gxtest --parallel`
+# implies `--isolate`). Scale and memory-calibrated groups stay single-worker.
 test-directory group:
     #!/usr/bin/env bash
     set -euo pipefail
+    export GERBIL_PATH="${GERBIL_PATH:-$PWD/.gerbil}"
+    export GERBIL_LOADPATH="${GERBIL_LOADPATH:+$GERBIL_LOADPATH:}$GERBIL_PATH/lib:$PWD"
     selected=$(just test-files "{{ group }}")
     test -n "$selected"
-    failed=0
+    files=()
     while IFS= read -r file; do
-        if ! just test-file "$file"; then failed=1; fi
+        [ -n "$file" ] && files+=("$file")
     done <<< "$selected"
+    workers="${GERBIL_TEST_CORES:-1}"
+    heap="{{ gerbil_test_max_heap }}"
+    deadline=600s
+    case "{{ group }}" in
+      dense-*|sparse-*) workers=1; heap=4G; deadline=730s ;;
+      scale-*|store-callbacks|artifact-authority|source-loader|source-gateway|build-inputs|compiled-module-tests) workers=1 ;;
+    esac
+    if [[ "$workers" -gt 1 && "${#files[@]}" -gt 1 ]]; then
+        export GAMBOPT="max-heap=${heap},debug={{ gerbil_test_debug }}"
+        env -u SDKROOT timeout --foreground --signal=TERM --kill-after=5s "$deadline" \
+            gerbil test -v 0 --parallel "$workers" "${files[@]}" < /dev/null
+        exit $?
+    fi
+    failed=0
+    for file in "${files[@]}"; do
+        if ! just test-file "$file"; then failed=1; fi
+    done
     exit "$failed"
