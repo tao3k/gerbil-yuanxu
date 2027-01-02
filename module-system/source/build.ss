@@ -32,7 +32,7 @@
                  build-target-name yuanxu-prepare-module-retained-source module-compiler-source-owner?
                  module-source-package-info)
         (only-in :tao3k/yuanxu/module-system/source/objects yuanxu-module-source-ref-metadata)
-        (only-in :tao3k/yuanxu/module-system/feature/capability-model feature-projection-request?)
+        (only-in :tao3k/yuanxu/module-system/feature/model feature-projection-request?)
         (only-in :tao3k/yuanxu/module-system/source/build-binding
                  current-module-build-phase? current-module-build-selection)
         (only-in :tao3k/yuanxu/ops/selected-package-writer write-selected-package))

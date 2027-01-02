@@ -5,5 +5,7 @@
 ;;; Plane A static code facade for `module-system/feature`.
 ;;; Exposes concise `feature.*` bindings via Gerbil's native `prefix-out`.
 ;;; Never imports `./feature/interface.ss` (Plane B cold manifest).
-(import ./feature/extension)
-(export (prefix-out (import: ./feature/extension) feature.))
+(import ./feature/extension
+        ./feature/protocol)
+(export (prefix-out (import: ./feature/extension) feature.)
+        (prefix-out (import: ./feature/protocol) feature.))

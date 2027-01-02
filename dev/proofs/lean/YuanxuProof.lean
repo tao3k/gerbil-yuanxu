@@ -75,9 +75,9 @@ import YuanxuProof.Admission.TestPublicationReuse
 import YuanxuProof.Admission.SelectionReplay
 import YuanxuProof.Admission.CoreBuildHandoff
 import YuanxuProof.Admission.CoreBuildPublication
-import YuanxuProof.FeatureSystem.DomainCase.Resolution
 import YuanxuProof.FeatureSystem.Resolution
 import YuanxuProof.FeatureSystem.Extension
+import YuanxuProof.FeatureSystem.SealedScopeBridge
 import YuanxuProof.ModuleSystem.Building.DualPlaneSlicing
 import YuanxuProof.Modules.Funflow.Context
 import YuanxuProof.Modules.Funflow.CausalCut
@@ -158,7 +158,6 @@ run_cmd do
       `YuanxuProof.Admission.ReadRetention.changed_child_context_misses,
       `YuanxuProof.Admission.IssuedRootForwarding.cannot_hide_unissued,
       `YuanxuProof.Admission.IssuedRootForwarding.forward_keeps_dependency_closure,
-      `YuanxuProof.FeatureSystem.DomainCase.Resolution.constructed_winners_unique,
       `YuanxuProof.PooClos.InstanceStorage.migration_reads_own_class,
       `YuanxuProof.PooClos.InstanceStorage.subclass_metadata_retains_class_storage,
       `YuanxuProof.Modules.Funflow.Context.demand_certificate_exact,
@@ -682,6 +681,16 @@ run_cmd do
       `YuanxuProof.FeatureSystem.Extension.profile_byTag_respects_sealed_core,
       `YuanxuProof.FeatureSystem.Extension.unconstrained_refine_violates_sealed_core,
       `YuanxuProof.FeatureSystem.Extension.unguarded_override_fold_depends_on_linearization,
+      `YuanxuProof.FeatureSystem.SealedScopeBridge.sealed_core_refuses_unconstrained_refine,
+      `YuanxuProof.FeatureSystem.SealedScopeBridge.default_closed_rejects_unannounced_declarative_write,
+      `YuanxuProof.FeatureSystem.SealedScopeBridge.declarative_scope_compose_verb_sound,
+      `YuanxuProof.FeatureSystem.SealedScopeBridge.declarative_scope_compose_preserves_sealed_slots,
+      `YuanxuProof.FeatureSystem.SealedScopeBridge.orthogonal_protocol_preserves_core_slots,
+      `YuanxuProof.FeatureSystem.SealedScopeBridge.orthogonal_protocol_refuses_inactive_feature,
+      `YuanxuProof.FeatureSystem.SealedScopeBridge.orthogonal_protocol_core_always_callable,
+      `YuanxuProof.FeatureSystem.SealedScopeBridge.subjective_profile_nested_restores_ambient,
+      `YuanxuProof.FeatureSystem.SealedScopeBridge.subjective_profile_fallback_to_core,
+      `YuanxuProof.FeatureSystem.SealedScopeBridge.subjective_profile_override_selected,
       `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.cold_manifest_disjoint_from_facade,
       `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.dual_plane_selection_projects_both,
       `YuanxuProof.ModuleSystem.Building.DualPlaneSlicing.withdrawal_prunes_exclusive_feature_ffi,

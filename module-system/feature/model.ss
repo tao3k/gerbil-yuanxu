@@ -33,7 +33,11 @@
         feature-selection
         feature-profile
         feature-diagnostic
-        feature-activation-plan)
+        feature-activation-plan
+        +feature-projection-request-kind+
+        feature-projection-request
+        feature-projection-request?
+        defpoo-feature-projection-request)
 
 (def (one-feature-slot slot value)
   (using (slot : :symbol)
@@ -217,3 +221,36 @@
           (copy-feature-values ordered-selections))
     (cons 'feature-ids (copy-feature-values feature-ids))
     (cons 'diagnostics (copy-feature-values diagnostics)))))
+
+(def +feature-projection-request-kind+
+  'yuanxu.feature-projection-request.v1)
+
+(def (feature-projection-request request-id projection-id schema-id)
+  (object<-alist
+   `((kind . ,+feature-projection-request-kind+)
+     (schema-version . 1)
+     (request-id . ,request-id)
+     (projection-id . ,projection-id)
+     (schema-id . ,schema-id))))
+
+(def (feature-projection-request? value) => :boolean
+  (if (with-catch
+        (lambda (_failure) #f)
+        (lambda ()
+          (and (object? value)
+               (eq? (.ref value 'kind) +feature-projection-request-kind+)
+               (.ref value 'request-id)
+               (.ref value 'projection-id)
+               (.ref value 'schema-id)
+               #t)))
+    #t #f))
+
+(defrules defpoo-feature-projection-request
+  (request-id projection-id schema-id)
+  ((_ binding
+      (request-id semantic-id)
+      (projection-id case-projection-id)
+      (schema-id projection-schema-id))
+   (def binding
+     (feature-projection-request
+      semantic-id case-projection-id projection-schema-id))))

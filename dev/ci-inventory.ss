@@ -51,7 +51,7 @@ prelude: :gerbil/base
            ((ormap (cut string-prefix? <> file) '("module-" "feature-")) "modules")
            ((string-prefix? "mop-" file) "mop")
            ((ormap (cut string-prefix? <> file)
-                   '("functional-flow-" "funflow-" "domain-case-" "composition-")) "workflow")
+                   '("functional-flow-" "funflow-" "composition-")) "workflow")
            ((ormap (cut string-prefix? <> file)
                    '("contract-" "admission-" "contribution-" "configuration-"
                      "poo-" "object-" "issued-" "path-" "evidence-" "issuer-")) "contracts")

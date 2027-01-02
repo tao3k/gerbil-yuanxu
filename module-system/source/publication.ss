@@ -38,7 +38,12 @@
                     (module-source-measure-operation 'scope-shape-protocol
                       (lambda () (not (ormap (cut .slot? value <>) '(.classify .obligations .admit))))))))
 (define-type ModuleFeatureRefinementContract
-  (.cc (Record refine: [Callable optional: #t] contract: [ScopeType optional: #t])
+  (.cc (Record refine: [Callable optional: #t]
+               extends: [Object optional: #t]
+               over: [Object optional: #t]
+               exports: [Object optional: #t]
+               requires: [(List Symbol) optional: #t]
+               contract: [ScopeType optional: #t])
        identity: 'module/feature-refinement))
 (define-type (ExportPath @ Type.)
   .element?: (lambda (path) (and (pair? path) (element? (List Symbol) path))))
@@ -56,6 +61,7 @@
   (Record identity: [Symbol] features: [(Or Object (List Symbol)) optional: #t]
           core: [(Record contributions: [ContributionRoutes optional: #t]
                          admissions: [AdmissionRoutes optional: #t]
+                         extension-points: [Object optional: #t]
                          scope-contract: [ScopeType])]))
 (def (module-publication? value) => :boolean
   (if (and (module-source-measure-operation 'publication-shape-record

@@ -14,8 +14,7 @@
         (only-in :clan/poo/types/object-contract ObjectContract.)
         (only-in :clan/poo/type String Type.)
         (only-in :tao3k/yuanxu/observability/testing-case yuanxu-test-case)
-        (only-in :tao3k/yuanxu/module-system/feature/model feature-descriptor)
-        (only-in :tao3k/yuanxu/module-system/feature/capability-model feature-projection-request)
+        (only-in :tao3k/yuanxu/module-system/feature/model feature-descriptor feature-projection-request)
         (only-in :tao3k/yuanxu/module-system/source/objects yuanxu-module-source-ref-metadata)
         (only-in :tao3k/yuanxu/module-system/source/admission module-source-type module-source-read current-module-source-observer
                  call-with-module-source-read-cache module-source-admit-current!)
@@ -46,6 +45,7 @@
             (write-file (path-expand "objects.ss" directory)
              "(import (only-in :clan/poo/object .o) \"types.ss\") (def Defaults (.o retained: #t)) (export Defaults)")
             (write-file (path-expand "config.ss" directory) "(import (only-in :std/source this-source-file)) (def Greeting \"ready\") (def Origin (this-source-file)) (export Greeting Origin)")
+            (write-file (path-expand "build.ss" directory) "(.def Build defbuild-script: (.o spec: '()))\n")
             (write-file (path-expand "extra/core.ss" directory) "(def CoreExtra #t) (export CoreExtra)")
             (write-file (path-expand "interface.ss" directory)
              (string-append
@@ -369,7 +369,12 @@
                                  (set! reads (cons (caddr key) reads))))))
                ((.get graph compiler-current)))
              (check-equal? (ormap (cut string-suffix? "/types.ss" <>) reads) #t)
-             (check-exception (.get view modules app web) error?)
+             ;; Accessing a runtime slot on the lazy module view forces `exports`,
+             ;; proving `build-graph` stayed lazy while runtime linking still fires.
+             (check-exception (.get view modules app web probe)
+               (lambda (failure)
+                 (and (Error? failure)
+                      (equal? (Error-message failure) "must not link while building"))))
              (let* ((tool (core-import-module ':tao3k/yuanxu/module-system/source/build-binding))
                     (origin (module-context-path tool)))
                (if (string=? (path-extension origin) ".ss")

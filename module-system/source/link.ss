@@ -897,7 +897,10 @@
                        retain-construction!))
                     (feature-result
                      (call-with-values
-                       (lambda () (compose-module-features unbound-scope features feature-stage))
+                       (lambda ()
+                         (compose-module-features unbound-scope features feature-stage
+                           extension-points: (and (.slot? baseline 'extension-points)
+                                                  (.ref baseline 'extension-points))))
                        cons))
                     (composed-scope (car feature-result))
                     (feature-contracts (cdr feature-result))
